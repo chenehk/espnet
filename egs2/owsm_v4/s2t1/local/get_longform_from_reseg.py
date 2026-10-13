@@ -19,7 +19,7 @@ from utils import (
 
 
 def construct_data_from_file(file):
-    lang = Path(file).resolve().parent.parent.name[:2]  # two-letter language code
+    lang = Path(file).resolve().parent.parent.name.rstrip("0123456789")
     if lang == "iw":
         lang = "he"
     lang = TO_ISO_LANGUAGE_CODE[lang]  # convert to three-letter language code

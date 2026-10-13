@@ -288,7 +288,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     d = ModelDownloader()
-    downloaded = d.download_and_unpack("espnet/owsm_ctc_v3.2_ft_1B")
+    downloaded = d.download_and_unpack("espnet/owsm_ctc_v4_1B")
 
     aligner = CTCSegmentation(
         **downloaded,
@@ -306,7 +306,7 @@ if __name__ == "__main__":
         for file in tqdm(fin):
             file = file.strip()
 
-            lang = Path(file).parent.parent.name[:2]
+            lang = Path(file).parent.parent.name.rstrip("0123456789")
             assert TO_ISO_LANGUAGE_CODE[lang] in owsm_langs
             aligner.lang_sym = f"<{TO_ISO_LANGUAGE_CODE[lang]}>"
             tqdm.write("------ Current file: " + file)

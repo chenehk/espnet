@@ -144,13 +144,36 @@ TO_ISO_LANGUAGE_CODE = {}
 for k, v in LANGUAGES.items():
     if k == "jw":
         TO_ISO_LANGUAGE_CODE[k] = "jav"
-    elif k == "my":
-        TO_ISO_LANGUAGE_CODE[k] = "ntx"  # (jinchuan) not for sure
     elif len(k) == 2:
-        lang = iso_languages.get(alpha2=k)
+        TO_ISO_LANGUAGE_CODE[k] = iso_languages.get(alpha2=k).part3
     elif len(k) == 3:
-        lang = iso_languages.get(part3=k)
-    TO_ISO_LANGUAGE_CODE[k] = lang.part3
+        TO_ISO_LANGUAGE_CODE[k] = iso_languages.get(part3=k).part3
+
+# YODAS language codes that are not in Whisper's list
+TO_ISO_LANGUAGE_CODE.update(
+    {
+        "ab": "abk",
+        "ay": "aym",
+        "cr": "cre",
+        "eo": "epo",
+        "fil": "fil",
+        "gn": "grn",
+        "ia": "ina",
+        "iw": "heb",
+        "jv": "jav",
+        "ku": "kur",
+        "ky": "kir",
+        "om": "orm",
+        "or": "ori",
+        "rm": "roh",
+        "rw": "kin",
+        "sc": "srd",
+        "ti": "tir",
+        "wo": "wol",
+        "yue": "yue",
+        "zu": "zul",
+    }
+)
 
 
 @dataclass
