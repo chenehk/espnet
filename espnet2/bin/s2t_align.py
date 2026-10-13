@@ -20,10 +20,11 @@ each - and this module is what such a model is aligned from::
     from espnet2.bin.s2t_align import CTCSegmentation
 """
 
+import copy
 import logging
 import sys
 from pathlib import Path
-from typing import Optional, Union
+from typing import List, Optional, Union
 
 import numpy as np
 import torch
@@ -175,11 +176,17 @@ class CTCSegmentation(AbsCTCSegmentation):
         self.frames_per_sec = fs / self.samples_to_frames_ratio
 
     @torch.no_grad()
-    def get_lpz(self, speech: Union[torch.Tensor, np.ndarray]):
+    def get_lpz(
+        self,
+        speech: Union[torch.Tensor, np.ndarray],
+        token_ids: Optional[np.ndarray] = None,
+    ):
         """Obtain CTC posterior log probabilities for given speech data.
 
         Args:
             speech: Speech input.
+            token_ids: If given, keep only these columns of the posteriors.
+                A full-vocabulary lpz takes about 9 GB per hour of audio.
 
         Returns:
             lpz: Numpy vector with CTC log posterior probabilities.
@@ -220,6 +227,9 @@ class CTCSegmentation(AbsCTCSegmentation):
         context_frames = int(frames_per_sec * context_len_in_secs)
 
         valid_speech_samples = speech.size(0) * chunk_len
+
+        if token_ids is not None:
+            token_ids = torch.as_tensor(token_ids, dtype=torch.long, device=self.device)
 
         unmerged = []
         for idx in range(0, speech.size(0), batch_size):
@@ -269,11 +279,50 @@ class CTCSegmentation(AbsCTCSegmentation):
             enc = enc[:, context_frames:-context_frames]
 
             batched_log_p = self.ctc.log_softmax(enc).detach()  # (B, T'', V)
+            if token_ids is not None:
+                batched_log_p = batched_log_p[..., token_ids]
 
             unmerged.append(batched_log_p.reshape(-1, batched_log_p.size(-1)).cpu())
 
         lpz = torch.cat(unmerged, dim=0).numpy()  # (time, V)
         return lpz, valid_speech_samples
+
+    def __call__(
+        self,
+        speech: Union[torch.Tensor, np.ndarray],
+        text: Union[List[str], str],
+        fs: Optional[int] = None,
+        name: Optional[str] = None,
+    ) -> CTCSegmentationTask:
+        """Align utterances, keeping only the posteriors the text can use.
+
+        CTC segmentation reads the lpz only at the blank and at the tokens
+        of the text, so the other columns are dropped on the device and the
+        alignment is the same as with the full vocabulary. ``task.lpz`` then
+        holds those columns only, in ascending token id order.
+        """
+        if fs is not None:
+            self.set_config(fs=fs)
+        task = self.prepare_segmentation_task(text, None, name)
+        gt = task.ground_truth_mat
+        keep = np.union1d(gt[gt >= 0], [self.config.blank])
+        lpz, speech_len = self.get_lpz(speech, keep)
+        self.config.set(**self.get_timing_config(speech_len, lpz.shape[0]))
+
+        config = copy.copy(self.config)
+        config.blank = int(np.searchsorted(keep, self.config.blank))
+        config.char_list = [self.config.char_list[i] for i in keep]
+        pruned = CTCSegmentationTask(
+            config=config,
+            name=task.name,
+            text=task.text,
+            ground_truth_mat=np.where(gt >= 0, np.searchsorted(keep, gt), -1),
+            utt_begin_indices=task.utt_begin_indices,
+            utt_ids=task.utt_ids,
+            lpz=lpz,
+        )
+        task.set(lpz=lpz, **self.get_segments(pruned))
+        return task
 
     def _lpz_and_length(self, speech):
         """The posteriors, and how many samples they cover.

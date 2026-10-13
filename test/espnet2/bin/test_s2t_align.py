@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from espnet2.bin.ctc_segment import AbsCTCSegmentation
 from espnet2.bin.s2t_align import CTCSegmentation, CTCSegmentationTask, get_parser, main
 from espnet2.tasks.s2t_ctc import S2TTask
 
@@ -135,6 +136,31 @@ def test_CTCSegmentation(s2t_config_file):
     segments_str = str(segments)
     first_line = segments_str.splitlines()[0]
     assert "foo_0000" == first_line.split(" ")[0]
+
+
+@pytest.mark.parametrize("text_converter", ["tokenize", "classic"])
+def test_pruned_lpz_aligns_like_the_full_vocabulary(s2t_config_file, text_converter):
+    """Only the text's tokens and blank are kept, and nothing moves."""
+    speech = np.random.default_rng(0).standard_normal(200000)
+    text = "utt_a HOTELS\nutt_b HOLIDAY'S STRATEGY\nutt_c ASSETS\n"
+    aligner = CTCSegmentation(
+        s2t_train_config=s2t_config_file,
+        fs=16000,
+        context_len_in_secs=1,
+        kaldi_style_text=True,
+        min_window_size=10,
+        text_converter=text_converter,
+    )
+
+    pruned = aligner(speech, text)
+    full = AbsCTCSegmentation.__call__(aligner, speech, text)
+
+    assert pruned.lpz.shape[0] == full.lpz.shape[0]
+    assert pruned.lpz.shape[1] < full.lpz.shape[1]
+    np.testing.assert_allclose(pruned.segments, full.segments)
+    np.testing.assert_allclose(pruned.timings, full.timings)
+    assert pruned.state_list == full.state_list
+    assert str(pruned) == str(full)
 
 
 def test_the_old_module_name_still_aligns(s2t_config_file):
