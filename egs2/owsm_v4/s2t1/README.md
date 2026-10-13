@@ -59,6 +59,30 @@ The CTC segmentation algorithm assigns a score to each utterance, which indicate
 
 Finally, we convert the filtered data into Kaldi format using `local/convert_to_kaldi.py`. The resulting data is stored in `data`.
 
+### Cleaning YODAS v3
+
+`local/yodas3.sh` applies the same three stages to [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) as Slurm array jobs, without downloading the dataset: each shard is streamed from the Hub twice, and only the kept audio is written.
+
+| Stage | Script | Writes |
+|---|---|---|
+| 1. list the shards of every language with an OWSM token | `local/yodas3_manifest.py` | `manifest.tsv` |
+| 2. pass 1 on GPU: resegmentation, long-form grouping and LID | `local/yodas3_stream.py` | `pass1/<lang>/<shard>/` metadata |
+| 3. LID and CTC-score filters, one task per language | `local/yodas3_filter.py` | `filtered/<lang>/` |
+| 4. pass 2 on CPU: kept spans as 16 kHz mono Ogg Opus | `local/yodas3_extract.py` | `audio/<lang>/<shard>/`, `rows/<lang>/<shard>.jsonl.gz` |
+| 5. progress per language | | |
+
+Stages 2-4 submit jobs and return; run the next stage when they finish. Rerunning a stage submits only the shards or languages without a `DONE`, which resumes it. The jobs inherit the calling shell's environment, so activate the Python environment, put `ffmpeg` on `PATH` and export `HF_TOKEN` first:
+```
+./local/yodas3.sh --work_dir /path/to/yodas3_clean --stage 1 --stop_stage 2 \
+    --lid176 lid.176.bin --glotlid glotlid.bin --speechbrain_dir models/speechbrain \
+    --gpu_sbatch_opts "-A <account> -p <gpu partition> --gpus-per-node=1 -c 16 --mem=120G"
+```
+
+Differences from the YODAS2 cleaning:
+- Speech and text LID use models that can output the language (`local/yodas3_langs.py`): SpeechBrain and fastText lid.176 as before where they cover it, otherwise MMS-LID-4017 (OWSM v4's own LID for Zulu and Sardinian) and GlotLID. Otherwise a language either model lacks, such as Zulu, would lose all of its data.
+- Subtitle formatting tags such as `<b>` are removed before text cleaning.
+- The kept audio is stored as Opus at about 28 kbps, 12.5 MB/h, on which OWSM-CTC v4 has the same WER as on the source.
+
 ## OWSM series
 
 ### Encoder-decoder OWSM
