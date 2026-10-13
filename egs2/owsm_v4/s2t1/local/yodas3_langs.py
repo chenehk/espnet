@@ -56,7 +56,7 @@ def to_iso3(code: str) -> str:
 
     Unknown codes are returned unchanged, so they never match a label.
     """
-    code = code.removeprefix("__label__").split("_")[0].split(":")[0].strip()
+    code = code.removeprefix("__label__").split("_")[0].split(":")[0].strip("<> ")
     if code in TO_ISO_LANGUAGE_CODE:
         return TO_ISO_LANGUAGE_CODE[code]
     try:
