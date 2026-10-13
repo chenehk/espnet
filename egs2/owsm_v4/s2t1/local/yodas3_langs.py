@@ -6,7 +6,7 @@ lose all of its data. Each language is therefore checked by models that can
 output it:
 
     speech  SpeechBrain VoxLingua107 ECAPA (as for YODAS2 in OWSM v4) if it
-            has the language, else OWSM v4's own language identification
+            has the language, else MMS-LID-4017, else OWSM v4's own LID
     text    fastText lid.176 (as for YODAS2) if it has the language, else
             GlotLID
 
@@ -51,6 +51,11 @@ EQUIVALENT = {code: group for group in _GROUPS for code in group}
 TEXT_LID_OVERRIDE = {"yue": "glotlid", "srd": "glotlid"}
 
 
+# On 150 YODAS v3 Zulu clips whose subtitles GlotLID labels Zulu, OWSM v4
+# predicted zul for 48% and MMS-LID-4017 for 33% (Cantonese: 35% and 98%)
+SPEECH_LID_OVERRIDE = {"zul": "owsm"}
+
+
 def to_iso3(code: str) -> str:
     """ISO 639-3 code for a label of any of the LID models or YODAS.
 
@@ -79,9 +84,16 @@ def covers(iso3: str, labels: Iterable[str]) -> bool:
     return bool(accepted(iso3) & {to_iso3(label) for label in labels})
 
 
-def route(iso3: str, speechbrain_labels, lid176_labels) -> dict:
+def route(iso3: str, speechbrain_labels, mms_labels, lid176_labels) -> dict:
     """Which models check language ``iso3``."""
-    speech = "speechbrain" if covers(iso3, speechbrain_labels) else "owsm"
+    speech = SPEECH_LID_OVERRIDE.get(iso3)
+    if speech is None:
+        if covers(iso3, speechbrain_labels):
+            speech = "speechbrain"
+        elif covers(iso3, mms_labels):
+            speech = "mms"
+        else:
+            speech = "owsm"
     text = TEXT_LID_OVERRIDE.get(iso3)
     if text is None:
         text = "lid176" if covers(iso3, lid176_labels) else "glotlid"

@@ -42,6 +42,11 @@ from ctc_seg import CTCSegmentation, clean_text, owsm_langs
 from espnet_model_zoo.downloader import ModelDownloader
 from lid import lid_fasttext, lid_speechbrain_batched
 from speechbrain.inference.classifiers import EncoderClassifier
+from transformers import (
+    AutoConfig,
+    AutoFeatureExtractor,
+    Wav2Vec2ForSequenceClassification,
+)
 from utils import TO_ISO_LANGUAGE_CODE, Utterance, generate_long_utterances
 from yodas3_io import FS, ResumableReader, decode, hub_headers, shard_url
 from yodas3_langs import route
@@ -59,6 +64,7 @@ def get_parser():
     parser.add_argument("--glotlid", type=Path, required=True)
     parser.add_argument("--speechbrain_dir", type=Path, required=True)
     parser.add_argument("--aligner", default="espnet/owsm_ctc_v4_1B")
+    parser.add_argument("--mms_lid", default="facebook/mms-lid-4017")
     parser.add_argument("--owsm_lid", default="espnet/owsm_v4_medium_1B")
     parser.add_argument(
         "--max_rec_hours",
@@ -164,9 +170,14 @@ def main():
     )
     lid176 = fasttext.load_model(str(args.lid176))
     sb_labels = speechbrain.hparams.label_encoder.lab2ind.keys()
-    models = route(iso, sb_labels, lid176.get_labels())
+    mms_labels = AutoConfig.from_pretrained(args.mms_lid).id2label.values()
+    models = route(iso, sb_labels, mms_labels, lid176.get_labels())
     stats["route"] = models
     logging.info(f"{args.lang} -> <{iso}>, LID by {models}")
+    if models["speech"] == "mms":
+        mms_fe = AutoFeatureExtractor.from_pretrained(args.mms_lid)
+        mms = Wav2Vec2ForSequenceClassification.from_pretrained(args.mms_lid)
+        mms = mms.cuda().eval()
     if models["speech"] == "owsm":
         owsm_lid = Speech2Language.from_pretrained(args.owsm_lid, device="cuda")
     text_lid = (
@@ -179,6 +190,17 @@ def main():
     def speech_lid(wavs):
         if models["speech"] == "owsm":
             return [owsm_lid(w)[0][0] for w in wavs]
+        if models["speech"] == "mms":
+            inputs = mms_fe(
+                wavs,
+                sampling_rate=FS,
+                padding=True,
+                return_attention_mask=True,
+                return_tensors="pt",
+            ).to("cuda")
+            with torch.no_grad():
+                ids = mms(**inputs).logits.argmax(-1).tolist()
+            return [mms.config.id2label[i] for i in ids]
         lens = torch.tensor([len(w) for w in wavs])
         batch = pad_list([torch.from_numpy(w.copy()) for w in wavs], 0.0)
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
