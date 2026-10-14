@@ -92,6 +92,18 @@ def strip_markup(text: str) -> str:
     return _MARKUP.sub(" ", text)
 
 
+# Han, kana and CJK punctuation; Hangul is left out, as Korean is spaced
+_CJK = "\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef"
+_CJK_SPACE = re.compile(f"(?<=[{_CJK}]) +(?=[{_CJK}])")
+
+
+def join_cjk(text: str) -> str:
+    """Remove spaces between CJK characters, which auto-generated subtitles
+    put between every character but OWSM's Chinese and Japanese text has
+    not."""
+    return _CJK_SPACE.sub("", text)
+
+
 def produce(args, url, headers, q, stats, stop):
     """Stream the tar and queue (id, metadata, future of decoded audio)."""
     pool = ThreadPoolExecutor(args.decoders)
@@ -238,7 +250,7 @@ def main():
             text = str(seg["text"])
             for cleaner in cleaners:
                 text = cleaner(text)
-            text = clean_text(text)
+            text = join_cjk(clean_text(text))
             if text:
                 kaldi_text += f"{stem}-{i:05d}-{start:08d}-{end:08d} {text}\n"
                 cleaned.append(text)
