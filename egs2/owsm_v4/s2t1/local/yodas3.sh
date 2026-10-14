@@ -30,7 +30,7 @@ cpu_sbatch_opts="-c 32 --mem=64G"
 pass1_shards_per_task=4
 pass1_time=08:00:00
 filter_time=12:00:00
-pass2_shards_per_task=8
+pass2_shards_per_task=6
 pass2_time=04:00:00
 max_running=50
 
