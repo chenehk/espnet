@@ -14,6 +14,7 @@ Predictions are compared as ISO 639-3 codes, accepting the macrolanguage and
 its individual languages as one (e.g. orm and gaz).
 """
 
+import re
 from typing import Iterable, Set
 
 from iso639 import languages as iso_languages
@@ -54,6 +55,32 @@ TEXT_LID_OVERRIDE = {"yue": "glotlid", "srd": "glotlid"}
 # On 150 YODAS v3 Zulu clips whose subtitles GlotLID labels Zulu, OWSM v4
 # predicted zul for 48% and MMS-LID-4017 for 33% (Cantonese: 35% and 98%)
 SPEECH_LID_OVERRIDE = {"zul": "owsm"}
+
+
+# Labels with no OWSM token of their own. Written Norwegian on YouTube is
+# overwhelmingly Bokmål; Kurdish is split by script in owsm_token().
+OWSM_TOKEN = {"nor": "nob"}
+_ARABIC_SCRIPT = re.compile("[\u0600-\u06ff]")
+_LETTER = re.compile(r"[^\W\d_]")
+
+
+def owsm_tokens(iso3: str) -> Set[str]:
+    """Every OWSM language token a recording labelled ``iso3`` can get."""
+    if iso3 == "kur":
+        return {"kmr", "ckb"}
+    return {OWSM_TOKEN.get(iso3, iso3)}
+
+
+def owsm_token(iso3: str, text: str) -> str:
+    """The OWSM language token of a recording labelled ``iso3``.
+
+    Kurdish is labelled kur in YODAS, but OWSM has a token for each of its
+    written standards: Sorani (ckb) in Arabic script, Kurmanji (kmr) in Latin.
+    """
+    if iso3 == "kur":
+        arabic = len(_ARABIC_SCRIPT.findall(text))
+        return "ckb" if 2 * arabic > len(_LETTER.findall(text)) else "kmr"
+    return OWSM_TOKEN.get(iso3, iso3)
 
 
 def to_iso3(code: str) -> str:

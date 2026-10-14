@@ -49,7 +49,7 @@ from transformers import (
 )
 from utils import TO_ISO_LANGUAGE_CODE, Utterance, generate_long_utterances
 from yodas3_io import FS, ResumableReader, decode, hub_headers, shard_url
-from yodas3_langs import route
+from yodas3_langs import owsm_token, owsm_tokens, route
 
 from espnet2.bin.s2t_inference_language import Speech2Language
 from espnet2.legacy.nets.pytorch_backend.nets_utils import pad_list
@@ -136,7 +136,7 @@ def main():
     )
     t_start = time.time()
     iso = TO_ISO_LANGUAGE_CODE[args.lang]
-    if iso not in owsm_langs:
+    if not owsm_tokens(iso) <= set(owsm_langs):
         sys.exit(f"{args.lang} ({iso}) has no OWSM language token")
 
     out = args.out_dir
@@ -159,7 +159,7 @@ def main():
         batch_size=32,
         kaldi_style_text=True,
         time_stamps="auto",
-        lang_sym=f"<{iso}>",
+        lang_sym=f"<{owsm_token(iso, '')}>",
         task_sym="<asr>",
         context_len_in_secs=2,
     )
@@ -173,7 +173,7 @@ def main():
     mms_labels = AutoConfig.from_pretrained(args.mms_lid).id2label.values()
     models = route(iso, sb_labels, mms_labels, lid176.get_labels())
     stats["route"] = models
-    logging.info(f"{args.lang} -> <{iso}>, LID by {models}")
+    logging.info(f"{args.lang} -> {sorted(owsm_tokens(iso))}, LID by {models}")
     if models["speech"] == "mms":
         mms_fe = AutoFeatureExtractor.from_pretrained(args.mms_lid)
         mms = Wav2Vec2ForSequenceClassification.from_pretrained(args.mms_lid)
@@ -246,6 +246,8 @@ def main():
             speech = payload.result()
             if not cleaned:
                 raise ValueError("no text left after cleaning")
+            token = owsm_token(iso, " ".join(cleaned))
+            aligner.lang_sym = f"<{token}>"
             t = time.time()
             with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
                 res = aligner(speech, kaldi_text)
@@ -264,7 +266,7 @@ def main():
                 wav_path=wav_path,
                 start_time=start,
                 end_time=end,
-                lang=f"<{iso}>",
+                lang=f"<{token}>",
                 task="<asr>",
                 text=text,
                 asr_text=text,

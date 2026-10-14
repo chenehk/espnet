@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from utils import TO_ISO_LANGUAGE_CODE
+from yodas3_langs import owsm_tokens
 
 REPO = "espnet/yodas3"
 
@@ -47,7 +48,7 @@ def cmd_list(args):
     rows, skipped = [], {}
     for lang in langs:
         iso = TO_ISO_LANGUAGE_CODE.get(lang)
-        if iso not in owsm_langs:
+        if iso is None or not owsm_tokens(iso) <= set(owsm_langs):
             skipped[lang] = iso
             continue
         tree = api.list_repo_tree(
