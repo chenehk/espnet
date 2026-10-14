@@ -265,8 +265,14 @@ def main():
                 res = aligner(speech, kaldi_text)
             rec["align_wall"] = time.time() - t
         except Exception as e:
-            totals["n_fail"] += 1
-            rec.update(status="failed", error=repr(e)[:300])
+            # ctc_segmentation cannot align more tokens than frames; like
+            # ctc_seg.py, skip such a recording rather than count it failed
+            if isinstance(e, AssertionError) and "shorter than text" in str(e):
+                totals["n_skip"] += 1
+                rec["status"] = "text_longer_than_audio"
+            else:
+                totals["n_fail"] += 1
+                rec.update(status="failed", error=repr(e)[:300])
             f_rec.write(json.dumps(rec, ensure_ascii=False) + "\n")
             continue
 
