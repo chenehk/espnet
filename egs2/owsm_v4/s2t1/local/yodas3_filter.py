@@ -2,8 +2,13 @@
 
 The same two filters as filter_lid.py and filter_score.py for YODAS2:
 
-    LID     keep a long-form utterance if the speech, its text and its
-            previous text are all predicted as the labelled language
+    LID     keep a long-form utterance if its text and its previous text are
+            predicted as the labelled language, and the label is among the
+            top --speech_topk speech predictions. The speech check is left
+            out for a language whose label is in the speech top k for fewer
+            than --min_speech_recall of the utterances whose text passes:
+            OWSM's own LID cannot identify languages it barely saw in
+            training (Afrikaans comes out as Dutch).
     score   among those, keep it if every one of its segments has a CTC
             confidence at or above the language's 10% quantile
 
@@ -35,6 +40,8 @@ def get_parser():
     )
     parser.add_argument("--out_dir", type=Path, required=True)
     parser.add_argument("--quantile", type=float, default=0.10)
+    parser.add_argument("--speech_topk", type=int, default=3)
+    parser.add_argument("--min_speech_recall", type=float, default=0.5)
     parser.add_argument(
         "--allow_incomplete",
         action="store_true",
@@ -50,16 +57,27 @@ def read_jsonl(path):
             yield json.loads(line)
 
 
-def lid_passed(shard_dir, ok):
-    """Ids of the shard's utterances whose predictions all match."""
-    passed = set()
+def lid_rows(shard_dir, ok, k):
+    """``(utt_id, text passes, speech passes)`` for each utterance of a shard."""
     for row in read_jsonl(shard_dir / "lid.jsonl.gz"):
         text = to_iso3(row["text_pred"])
         prev = row["prev_text_pred"]
         prev = text if prev == "<na>" else to_iso3(prev)
-        if to_iso3(row["speech_pred"]) in ok and text in ok and prev in ok:
-            passed.add(row["utt_id"])
-    return passed
+        speech = row.get("speech_top", [row["speech_pred"]])[:k]
+        yield (
+            row["utt_id"],
+            text in ok and prev in ok,
+            any(to_iso3(p) in ok for p in speech),
+        )
+
+
+def lid_passed(shard_dir, ok, k, use_speech):
+    """Ids of the shard's utterances that pass the LID filter."""
+    return {
+        utt_id
+        for utt_id, text_ok, speech_ok in lid_rows(shard_dir, ok, k)
+        if text_ok and (speech_ok or not use_speech)
+    }
 
 
 def main():
@@ -77,11 +95,24 @@ def main():
     if not done:
         sys.exit(f"no finished shards in {args.pass1_dir}")
 
+    text_ok_n = speech_ok_n = 0
+    for d in done:
+        for _, text_ok, speech_ok in lid_rows(d, ok, args.speech_topk):
+            text_ok_n += text_ok
+            speech_ok_n += text_ok and speech_ok
+    speech_recall = speech_ok_n / text_ok_n if text_ok_n else 0.0
+    use_speech = speech_recall >= args.min_speech_recall
+    logging.info(
+        f"{args.lang}: label in speech top {args.speech_topk} for "
+        f"{speech_recall:.1%} of {text_ok_n} text-verified utterances; "
+        f"speech check {'on' if use_speech else 'off'}"
+    )
+
     hours = dict(longform=0.0, lid=0.0, score=0.0)
     counts = dict(longform=0, lid=0, score=0)
     confidences = []
     for d in done:
-        passed = lid_passed(d, ok)
+        passed = lid_passed(d, ok, args.speech_topk, use_speech)
         for u in read_jsonl(d / "all_data.jsonl.gz"):
             dur = (u["end_time"] - u["start_time"]) / 3600
             hours["longform"] += dur
@@ -99,7 +130,7 @@ def main():
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for d in done:
-        passed = lid_passed(d, ok)
+        passed = lid_passed(d, ok, args.speech_topk, use_speech)
         tmp = args.out_dir / f".{d.name}.jsonl.gz.tmp"
         with gzip.open(tmp, "wt", encoding="utf-8") as f:
             for u in read_jsonl(d / "all_data.jsonl.gz"):
@@ -112,6 +143,9 @@ def main():
     summary = {
         "lang": args.lang,
         "accepted": sorted(ok),
+        "speech_topk": args.speech_topk,
+        "speech_recall": speech_recall,
+        "speech_check": use_speech,
         "quantile": args.quantile,
         "threshold": threshold,
         "n_segments": n_segments,

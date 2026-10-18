@@ -74,12 +74,12 @@ Finally, we convert the filtered data into Kaldi format using `local/convert_to_
 Stages 2-4 submit jobs and return; run the next stage when they finish. Rerunning a stage submits only the shards or languages without a `DONE`, which resumes it. The jobs inherit the calling shell's environment, so activate the Python environment, put `ffmpeg` on `PATH` and export `HF_TOKEN` first:
 ```
 ./local/yodas3.sh --work_dir /path/to/yodas3_clean --stage 1 --stop_stage 2 \
-    --lid176 lid.176.bin --glotlid glotlid.bin --speechbrain_dir models/speechbrain \
+    --lid176 lid.176.bin --glotlid glotlid.bin \
     --gpu_sbatch_opts "-A <account> -p <gpu partition> --gpus-per-node=1 -c 16 --mem=120G"
 ```
 
 Differences from the YODAS2 cleaning:
-- Speech and text LID use models that can output the language (`local/yodas3_langs.py`): SpeechBrain and fastText lid.176 as before where they cover it, otherwise MMS-LID-4017 (OWSM v4's own LID for Zulu and Sardinian) and GlotLID. Otherwise a language either model lacks, such as Zulu, would lose all of its data.
+- Speech LID is OWSM v4's own (OWSM v4 base 102M by default), whose labels are exactly the languages aligned, in place of SpeechBrain. Text LID uses fastText lid.176 as before where it covers the language and GlotLID otherwise (`local/yodas3_langs.py`); without that, a language lid.176 lacks, such as Zulu, would lose all of its data.
 - Subtitle formatting tags such as `<b>` are removed before text cleaning.
 - The kept audio is stored as Opus at about 28 kbps, 12.5 MB/h, on which OWSM-CTC v4 has the same WER as on the source.
 

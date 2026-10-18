@@ -24,7 +24,6 @@ work_dir=          # output root
 langs=             # e.g. "en,yue"; every language with an OWSM token if empty
 lid176=            # fastText lid.176.bin
 glotlid=           # GlotLID model.bin
-speechbrain_dir=   # where the SpeechBrain LID model is downloaded to
 gpu_sbatch_opts="--gpus-per-node=1 -c 16 --mem=120G"
 cpu_sbatch_opts="-c 32 --mem=64G"
 pass1_shards_per_task=4
@@ -60,7 +59,7 @@ submit() {
         --array="0-$((tasks - 1))%${max_running}" \
         -o "${work_dir}/logs/${name}.%A_%a.log" \
         local/yodas3_task.sh "${name}" "${todo}" "${per_task}" "${work_dir}" \
-        "${lid176}" "${glotlid}" "${speechbrain_dir}"
+        "${lid176}" "${glotlid}"
     log "${name}: ${n} items in ${tasks} array tasks, listed in ${todo}"
 }
 

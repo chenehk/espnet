@@ -5,7 +5,7 @@
 set -uo pipefail
 
 name=$1 todo=$2 per_task=$3 work_dir=$4
-lid176=$5 glotlid=$6 speechbrain_dir=$7
+lid176=$5 glotlid=$6
 
 command -v ffmpeg > /dev/null || { echo "ffmpeg is not on PATH"; exit 1; }
 first=$(( SLURM_ARRAY_TASK_ID * per_task + 1 ))
@@ -17,8 +17,7 @@ while IFS=$'\t' read -r lang shard; do
             [ -e "${work_dir}/pass1/${lang}/${shard}/DONE" ] && continue
             python local/yodas3_stream.py --lang "${lang}" --shard "${shard}" \
                 --out_dir "${work_dir}/pass1/${lang}/${shard}" \
-                --lid176 "${lid176}" --glotlid "${glotlid}" \
-                --speechbrain_dir "${speechbrain_dir}"
+                --lid176 "${lid176}" --glotlid "${glotlid}"
             ;;
         filter)
             [ -e "${work_dir}/filtered/${lang}/summary.json" ] && continue

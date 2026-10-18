@@ -40,19 +40,11 @@ import fasttext
 import torch
 from ctc_seg import CTCSegmentation, clean_text, owsm_langs
 from espnet_model_zoo.downloader import ModelDownloader
-from lid import lid_fasttext, lid_speechbrain_batched
-from speechbrain.inference.classifiers import EncoderClassifier
-from transformers import (
-    AutoConfig,
-    AutoFeatureExtractor,
-    Wav2Vec2ForSequenceClassification,
-)
 from utils import TO_ISO_LANGUAGE_CODE, Utterance, generate_long_utterances
 from yodas3_io import FS, ResumableReader, decode, hub_headers, shard_url
 from yodas3_langs import owsm_token, owsm_tokens, route
 
 from espnet2.bin.s2t_inference_language import Speech2Language
-from espnet2.legacy.nets.pytorch_backend.nets_utils import pad_list
 
 
 def get_parser():
@@ -62,10 +54,8 @@ def get_parser():
     parser.add_argument("--out_dir", type=Path, required=True)
     parser.add_argument("--lid176", type=Path, required=True)
     parser.add_argument("--glotlid", type=Path, required=True)
-    parser.add_argument("--speechbrain_dir", type=Path, required=True)
     parser.add_argument("--aligner", default="espnet/owsm_ctc_v4_1B")
-    parser.add_argument("--mms_lid", default="facebook/mms-lid-4017")
-    parser.add_argument("--owsm_lid", default="espnet/owsm_v4_medium_1B")
+    parser.add_argument("--owsm_lid", default="espnet/owsm_v4_base_102M")
     parser.add_argument(
         "--max_rec_hours",
         type=float,
@@ -102,6 +92,28 @@ def join_cjk(text: str) -> str:
     put between every character but OWSM's Chinese and Japanese text has
     not."""
     return _CJK_SPACE.sub("", text)
+
+
+def lid_fasttext(model, text: str) -> str:
+    return model.predict(text)[0][0].removeprefix("__label__")
+
+
+@torch.no_grad()
+def owsm_lid_batched(lid: Speech2Language, wavs, k: int = 5) -> list:
+    """Speech2Language's ranking for several utterances at once: each is
+    padded or cut to the training length, and the language tokens are ranked
+    by one decoder step after <sos>. Returns the top ``k`` per utterance."""
+    n = int(lid.preprocessor_conf["fs"] * lid.preprocessor_conf["speech_length"])
+    speech = torch.zeros(len(wavs), n, dtype=getattr(torch, lid.dtype))
+    for i, w in enumerate(wavs):
+        speech[i, : min(len(w), n)] = torch.from_numpy(w[:n].copy())
+    lengths = torch.full((len(wavs),), n, dtype=torch.long)
+    model = lid.s2t_model
+    enc, _ = model.encode(speech.to(lid.device), lengths.to(lid.device))
+    ys = torch.full((len(wavs), 1), model.sos, dtype=torch.long, device=lid.device)
+    logp, _ = model.decoder.batch_score(ys, [None] * len(wavs), enc)
+    top = logp[:, lid.first_lang_id : lid.last_lang_id + 1].topk(k, dim=-1).indices
+    return [[model.token_list[lid.first_lang_id + int(i)] for i in row] for row in top]
 
 
 def produce(args, url, headers, q, stats, stop):
@@ -175,48 +187,17 @@ def main():
         task_sym="<asr>",
         context_len_in_secs=2,
     )
-    speechbrain = EncoderClassifier.from_hparams(
-        source="speechbrain/lang-id-voxlingua107-ecapa",
-        savedir=str(args.speechbrain_dir),
-        run_opts={"device": "cuda"},
-    )
+    owsm_lid = Speech2Language.from_pretrained(args.owsm_lid, device="cuda")
     lid176 = fasttext.load_model(str(args.lid176))
-    sb_labels = speechbrain.hparams.label_encoder.lab2ind.keys()
-    mms_labels = AutoConfig.from_pretrained(args.mms_lid).id2label.values()
-    models = route(iso, sb_labels, mms_labels, lid176.get_labels())
+    models = route(iso, lid176.get_labels())
     stats["route"] = models
     logging.info(f"{args.lang} -> {sorted(owsm_tokens(iso))}, LID by {models}")
-    if models["speech"] == "mms":
-        mms_fe = AutoFeatureExtractor.from_pretrained(args.mms_lid)
-        mms = Wav2Vec2ForSequenceClassification.from_pretrained(args.mms_lid)
-        mms = mms.cuda().eval()
-    if models["speech"] == "owsm":
-        owsm_lid = Speech2Language.from_pretrained(args.owsm_lid, device="cuda")
     text_lid = (
         lid176 if models["text"] == "lid176" else fasttext.load_model(str(args.glotlid))
     )
     cleaners = [strip_markup]
     if args.lang == "zh":
         cleaners.append(chinese_converter.to_simplified)
-
-    def speech_lid(wavs):
-        if models["speech"] == "owsm":
-            return [owsm_lid(w)[0][0] for w in wavs]
-        if models["speech"] == "mms":
-            inputs = mms_fe(
-                wavs,
-                sampling_rate=FS,
-                padding=True,
-                return_attention_mask=True,
-                return_tensors="pt",
-            ).to("cuda")
-            with torch.no_grad():
-                ids = mms(**inputs).logits.argmax(-1).tolist()
-            return [mms.config.id2label[i] for i in ids]
-        lens = torch.tensor([len(w) for w in wavs])
-        batch = pad_list([torch.from_numpy(w.copy()) for w in wavs], 0.0)
-        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
-            return lid_speechbrain_batched(speechbrain, batch, lens / lens.max())
 
     tmp = {
         name: out / f".{name}.tmp"
@@ -307,14 +288,15 @@ def main():
             batch = [(u, w) for u, w in batch if len(w) > 0]
             if not batch:
                 continue
-            preds = speech_lid([w for _, w in batch])
-            for (u, _), speech_pred in zip(batch, preds):
+            preds = owsm_lid_batched(owsm_lid, [w for _, w in batch])
+            for (u, _), speech_top in zip(batch, preds):
                 f_long.write(json.dumps(u.__dict__, ensure_ascii=False) + "\n")
                 f_lid.write(
                     json.dumps(
                         {
                             "utt_id": u.utt_id,
-                            "speech_pred": speech_pred,
+                            "speech_pred": speech_top[0],
+                            "speech_top": speech_top,
                             "text_pred": lid_fasttext(text_lid, u.text),
                             "prev_text_pred": (
                                 "<na>"
