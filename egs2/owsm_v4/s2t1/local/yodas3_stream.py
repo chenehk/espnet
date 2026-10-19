@@ -235,10 +235,14 @@ def main():
             if text:
                 kaldi_text += f"{stem}-{i:05d}-{start:08d}-{end:08d} {text}\n"
                 cleaned.append(text)
+        if not cleaned:
+            # subtitles of only sound tags such as [Music], common in Arabic
+            totals["n_skip"] += 1
+            rec["status"] = "no_text_after_cleaning"
+            f_rec.write(json.dumps(rec) + "\n")
+            continue
         try:
             speech = payload.result()
-            if not cleaned:
-                raise ValueError("no text left after cleaning")
             token = owsm_token(iso, " ".join(cleaned))
             aligner.lang_sym = f"<{token}>"
             t = time.time()
