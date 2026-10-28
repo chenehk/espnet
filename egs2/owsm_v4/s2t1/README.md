@@ -71,7 +71,7 @@ Finally, we convert the filtered data into Kaldi format using `local/convert_to_
 | 4. pass 2 on CPU: kept spans as 16 kHz mono Ogg Opus | `local/yodas3_extract.py` | `audio/<lang>/<shard>/`, `rows/<lang>/<shard>.jsonl.gz` |
 | 5. progress per language | | |
 
-Stages 2-4 submit jobs and return; run the next stage when they finish. Rerunning a stage submits only the shards or languages without a `DONE`, which resumes it. The jobs inherit the calling shell's environment, so activate the Python environment, put `ffmpeg` on `PATH` and export `HF_TOKEN` first:
+Stages 2-4 submit jobs and return; run the next stage when they finish. Rerunning a stage submits only the shards or languages without a `DONE`, which resumes it. The jobs inherit the calling shell's environment, so activate the Python environment (with `imageio-ffmpeg` installed for its static ffmpeg) and export `HF_TOKEN` first:
 ```
 ./local/yodas3.sh --work_dir /path/to/yodas3_clean --stage 1 --stop_stage 2 \
     --lid176 lid.176.bin --glotlid glotlid.bin \

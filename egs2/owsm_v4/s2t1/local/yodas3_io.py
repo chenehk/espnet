@@ -7,8 +7,11 @@ import time
 
 import numpy as np
 import requests
+from imageio_ffmpeg import get_ffmpeg_exe
 
 FS = 16000
+# A static build: Delta's ffmpeg module fails to load on some GPU nodes.
+FFMPEG = get_ffmpeg_exe()
 REPO_URL = "https://huggingface.co/datasets/espnet/yodas3/resolve/main"
 
 
@@ -62,7 +65,7 @@ class ResumableReader:
 def decode(data: bytes) -> np.ndarray:
     """Decode a webm to 16 kHz mono float32, as the alignment reads it."""
     r = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0"]
+        [FFMPEG, "-nostdin", "-v", "error", "-i", "pipe:0"]
         + ["-ac", "1", "-ar", str(FS), "-f", "f32le", "pipe:1"],
         input=data,
         capture_output=True,

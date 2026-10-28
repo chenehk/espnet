@@ -7,7 +7,8 @@ set -uo pipefail
 name=$1 todo=$2 per_task=$3 work_dir=$4
 lid176=$5 glotlid=$6
 
-command -v ffmpeg > /dev/null || { echo "ffmpeg is not on PATH"; exit 1; }
+python -c "import imageio_ffmpeg, subprocess; subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-version'], check=True, capture_output=True)" \
+    || { echo "ffmpeg of imageio-ffmpeg does not run"; exit 1; }
 first=$(( SLURM_ARRAY_TASK_ID * per_task + 1 ))
 failed=0
 while IFS=$'\t' read -r lang shard; do
