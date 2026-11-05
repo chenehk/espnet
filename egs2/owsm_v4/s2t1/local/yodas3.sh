@@ -21,6 +21,8 @@ log() {
 stage=1
 stop_stage=5
 work_dir=          # output root
+source=yodas3      # yodas3, or yodas2
+subsets=manual     # yodas2 only: manual, auto, or manual,auto
 langs=             # e.g. "en,yue"; every language with an OWSM token if empty
 lid176=            # fastText lid.176.bin
 glotlid=           # GlotLID model.bin
@@ -59,13 +61,14 @@ submit() {
         --array="0-$((tasks - 1))%${max_running}" \
         -o "${work_dir}/logs/${name}.%A_%a.log" \
         local/yodas3_task.sh "${name}" "${todo}" "${per_task}" "${work_dir}" \
-        "${lid176}" "${glotlid}"
+        "${lid176}" "${glotlid}" "${source}"
     log "${name}: ${n} items in ${tasks} array tasks, listed in ${todo}"
 }
 
 if [ ${stage} -le 1 ] && [ ${stop_stage} -ge 1 ]; then
     log "Stage 1: list the shards"
-    python local/yodas3_manifest.py list --work_dir "${work_dir}" ${langs:+--langs "${langs}"}
+    python local/yodas3_manifest.py list --work_dir "${work_dir}" \
+        --source "${source}" --subsets "${subsets}" ${langs:+--langs "${langs}"}
 fi
 
 if [ ${stage} -le 2 ] && [ ${stop_stage} -ge 2 ]; then

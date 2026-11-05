@@ -1,8 +1,8 @@
 """Pass 1 of cleaning YODAS v3: align and run LID on one shard, keeping only
 metadata.
 
-The shard tar is streamed from the Hugging Face Hub and decoded in memory, so
-no audio is written. For every recording with a transcript this runs the
+The shard is streamed from the Hugging Face Hub (YODAS v3, or YODAS2 with
+--source yodas2) and decoded in memory, so no audio is written. For every recording with a transcript this runs the
 steps of OWSM v4's YODAS2 cleaning up to the filters:
 
     CTC resegmentation      ctc_seg.py
@@ -29,7 +29,6 @@ import queue
 import re
 import resource
 import sys
-import tarfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +40,7 @@ import torch
 from ctc_seg import CTCSegmentation, clean_text, owsm_langs
 from espnet_model_zoo.downloader import ModelDownloader
 from utils import TO_ISO_LANGUAGE_CODE, Utterance, generate_long_utterances
-from yodas3_io import FS, ResumableReader, decode, hub_headers, shard_url
+from yodas3_io import FS, ResumableReader, decode, hub_headers, recordings, shard_url
 from yodas3_langs import owsm_token, owsm_tokens, route
 
 from espnet2.bin.s2t_inference_language import Speech2Language
@@ -51,6 +50,7 @@ def get_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--lang", required=True, help="YODAS language, e.g. en")
     parser.add_argument("--shard", required=True, help="Shard name, e.g. 0000")
+    parser.add_argument("--source", choices=("yodas3", "yodas2"), default="yodas3")
     parser.add_argument("--out_dir", type=Path, required=True)
     parser.add_argument("--lid176", type=Path, required=True)
     parser.add_argument("--glotlid", type=Path, required=True)
@@ -117,34 +117,22 @@ def owsm_lid_batched(lid: Speech2Language, wavs, k: int = 5) -> list:
 
 
 def produce(args, url, headers, q, stats, stop):
-    """Stream the tar and queue (id, metadata, future of decoded audio)."""
+    """Stream the shard and queue (id, metadata, future of decoded audio)."""
     pool = ThreadPoolExecutor(args.decoders)
     try:
         reader = ResumableReader(url, headers)
         stats["reader"] = reader
-        meta, audio = {}, {}
-        tar = tarfile.open(fileobj=reader, mode="r|")
-        for member in tar:
+        for stem, m, a in recordings(args.lang, args.shard, args.source, reader=reader):
             if stop.is_set():
                 break
-            if not member.isfile():
-                continue
-            stem, ext = member.name.rsplit(".", 1)
-            data = tar.extractfile(member).read()
-            if ext == "json":
-                meta[stem] = json.loads(data)
+            if a is None:
+                q.put(("skip", stem, m, "unpaired"))
+            elif not m.get("transcript"):
+                q.put(("skip", stem, m, "no_transcript"))
+            elif m["length"] > args.max_rec_hours * 3600:
+                q.put(("skip", stem, m, "too_long"))
             else:
-                audio[stem] = data
-            if stem in meta and stem in audio:
-                m, a = meta.pop(stem), audio.pop(stem)
-                if not m.get("transcript"):
-                    q.put(("skip", stem, m, "no_transcript"))
-                elif m["length"] > args.max_rec_hours * 3600:
-                    q.put(("skip", stem, m, "too_long"))
-                else:
-                    q.put(("ok", stem, m, pool.submit(decode, a)))
-        for stem in meta.keys() | audio.keys():
-            q.put(("skip", stem, meta.get(stem, {}), "unpaired"))
+                q.put(("ok", stem, m, pool.submit(decode, a)))
     except Exception as e:
         stats["producer_error"] = repr(e)[:500]
         logging.error(f"producer failed: {e!r}")
@@ -167,7 +155,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     (out / "DONE").unlink(missing_ok=True)
 
-    url, headers = shard_url(args.lang, args.shard), hub_headers()
+    url, headers = shard_url(args.lang, args.shard, args.source), hub_headers()
 
     stats = {"lang": args.lang, "iso": iso, "shard": args.shard}
     q, stop = queue.Queue(maxsize=args.prefetch), threading.Event()
@@ -261,7 +249,7 @@ def main():
             f_rec.write(json.dumps(rec, ensure_ascii=False) + "\n")
             continue
 
-        wav_path = f"yodas3://{args.lang}/{args.shard}/{stem}"
+        wav_path = f"{args.source}://{args.lang}/{args.shard}/{stem}"
         shorts = [
             Utterance(
                 utt_id=utt_id,

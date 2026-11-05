@@ -1,8 +1,18 @@
-"""Reading YODAS v3 shards from the Hugging Face Hub."""
+"""Reading YODAS v3 (or YODAS2) shards from the Hugging Face Hub.
 
+A YODAS v3 shard is data/<lang>/audio/<shard>.tar, a webm and a json of
+metadata and subtitles per recording. A YODAS2 shard is
+data/<lang><NNN>/audio/<shard>.tar.gz of 24 kHz WAV, with the subtitles of the
+whole shard in data/<lang><NNN>/text/<shard>.json and the lengths in
+data/<lang><NNN>/duration/<shard>.txt; it is named <NNN>_<shard> here, e.g.
+de/000_00000000 for data/de000/audio/00000000.tar.gz.
+"""
+
+import json
 import logging
 import os
 import subprocess
+import tarfile
 import time
 
 import numpy as np
@@ -12,11 +22,23 @@ from imageio_ffmpeg import get_ffmpeg_exe
 FS = 16000
 # A static build: Delta's ffmpeg module fails to load on some GPU nodes.
 FFMPEG = get_ffmpeg_exe()
-REPO_URL = "https://huggingface.co/datasets/espnet/yodas3/resolve/main"
+REPO_URL = {
+    "yodas3": "https://huggingface.co/datasets/espnet/yodas3/resolve/main",
+    "yodas2": "https://huggingface.co/datasets/espnet/yodas2/resolve/main",
+}
 
 
-def shard_url(lang: str, shard: str) -> str:
-    return f"{REPO_URL}/data/{lang}/audio/{shard}.tar"
+def yodas2_subset(lang: str, shard: str):
+    """(subset directory, file stem) of a YODAS2 shard, e.g. ("de000", "00000000")."""
+    num, name = shard.split("_", 1)
+    return f"{lang}{num}", name
+
+
+def shard_url(lang: str, shard: str, source: str = "yodas3") -> str:
+    if source == "yodas2":
+        subset, name = yodas2_subset(lang, shard)
+        return f"{REPO_URL[source]}/data/{subset}/audio/{name}.tar.gz"
+    return f"{REPO_URL[source]}/data/{lang}/audio/{shard}.tar"
 
 
 def hub_headers() -> dict:
@@ -73,3 +95,70 @@ def decode(data: bytes) -> np.ndarray:
     if r.returncode != 0:
         raise RuntimeError(r.stderr[-300:].decode(errors="replace"))
     return np.frombuffer(r.stdout, dtype=np.float32)
+
+
+def _yodas2_metadata(lang, shard, headers):
+    """{recording id: metadata} of a YODAS2 shard, in the YODAS v3 format."""
+    subset, name = yodas2_subset(lang, shard)
+    base = f"{REPO_URL['yodas2']}/data/{subset}"
+    r = requests.get(f"{base}/duration/{name}.txt", headers=headers, timeout=120)
+    r.raise_for_status()
+    lengths = {}
+    for line in r.text.splitlines():
+        rec_id, sec = line.rsplit(None, 1)
+        lengths[rec_id] = float(sec)
+    r = requests.get(f"{base}/text/{name}.json", headers=headers, timeout=300)
+    r.raise_for_status()
+    meta = {}
+    for entry in r.json():
+        transcript = []
+        # utterance ids are <recording id>-<index>-<start>-<end>, in centiseconds
+        for utt_id, text in entry["text"].items():
+            _, _, start, end = utt_id.rsplit("-", 3)
+            start, end = int(start) * 10, int(end) * 10
+            transcript.append({"start": start, "duration": end - start, "text": text})
+        transcript.sort(key=lambda seg: seg["start"])
+        rec_id = entry["audio_id"]
+        meta[rec_id] = {"transcript": transcript, "length": lengths.get(rec_id, 0.0)}
+    return meta
+
+
+def recordings(lang, shard, source="yodas3", wanted=None, reader=None):
+    """Yield (id, metadata, audio bytes) per recording of a shard, in stream
+    order. Metadata has ``transcript`` (segments with start and duration in ms
+    and text) and ``length`` in seconds; it is {} when missing. Audio is None
+    when missing, or when the id is not in ``wanted``."""
+    headers = hub_headers()
+    reader = reader or ResumableReader(shard_url(lang, shard, source), headers)
+    if source == "yodas2":
+        meta = _yodas2_metadata(lang, shard, headers)
+        tar = tarfile.open(fileobj=reader, mode="r|gz")
+        for member in tar:
+            if not member.isfile():
+                continue
+            rec_id = member.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+            m = meta.pop(rec_id, {})
+            data = None
+            if wanted is None or rec_id in wanted:
+                data = tar.extractfile(member).read()
+            yield rec_id, m, data
+        for rec_id, m in meta.items():
+            yield rec_id, m, None
+        return
+
+    pending_meta, pending_audio = {}, {}
+    tar = tarfile.open(fileobj=reader, mode="r|")
+    for member in tar:
+        if not member.isfile():
+            continue
+        rec_id, ext = member.name.rsplit(".", 1)
+        if ext == "json":
+            pending_meta[rec_id] = json.loads(tar.extractfile(member).read())
+        elif wanted is None or rec_id in wanted:
+            pending_audio[rec_id] = tar.extractfile(member).read()
+        else:
+            pending_audio[rec_id] = None
+        if rec_id in pending_meta and rec_id in pending_audio:
+            yield rec_id, pending_meta.pop(rec_id), pending_audio.pop(rec_id)
+    for rec_id in pending_meta.keys() | pending_audio.keys():
+        yield rec_id, pending_meta.get(rec_id, {}), None

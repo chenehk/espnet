@@ -78,6 +78,8 @@ Stages 2-4 submit jobs and return; run the next stage when they finish. Rerunnin
     --gpu_sbatch_opts "-A <account> -p <gpu partition> --gpus-per-node=1 -c 16 --mem=120G"
 ```
 
+The same stages clean [YODAS2](https://huggingface.co/datasets/espnet/yodas2) with `--source yodas2`, streaming its `.tar.gz` WAV shards and per-shard subtitle JSON. `--subsets manual` (default) takes the subsets `<lang>000`, `<lang>001`, ... with uploaded subtitles, `auto` those from `<lang>100` with YouTube's automatic captions; a language's subsets are cleaned together, its shards named `<NNN>_<shard>`.
+
 Differences from the YODAS2 cleaning:
 - Speech LID is OWSM v4's own (OWSM v4 base 102M by default), whose labels are exactly the languages aligned, in place of SpeechBrain. Text LID uses fastText lid.176 as before where it covers the language and GlotLID otherwise (`local/yodas3_langs.py`); without that, a language lid.176 lacks, such as Zulu, would lose all of its data.
 - Subtitle formatting tags such as `<b>` are removed before text cleaning.

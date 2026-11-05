@@ -5,7 +5,7 @@
 set -uo pipefail
 
 name=$1 todo=$2 per_task=$3 work_dir=$4
-lid176=$5 glotlid=$6
+lid176=$5 glotlid=$6 source=${7:-yodas3}
 
 python -c "import imageio_ffmpeg, subprocess; subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-version'], check=True, capture_output=True)" \
     || { echo "ffmpeg of imageio-ffmpeg does not run"; exit 1; }
@@ -17,7 +17,7 @@ while IFS=$'\t' read -r lang shard; do
         pass1)
             [ -e "${work_dir}/pass1/${lang}/${shard}/DONE" ] && continue
             python local/yodas3_stream.py --lang "${lang}" --shard "${shard}" \
-                --out_dir "${work_dir}/pass1/${lang}/${shard}" \
+                --source "${source}" --out_dir "${work_dir}/pass1/${lang}/${shard}" \
                 --lid176 "${lid176}" --glotlid "${glotlid}"
             ;;
         filter)
@@ -29,7 +29,7 @@ while IFS=$'\t' read -r lang shard; do
         pass2)
             [ -e "${work_dir}/audio/${lang}/${shard}/DONE" ] && continue
             python local/yodas3_extract.py --lang "${lang}" --shard "${shard}" \
-                --kept "${work_dir}/filtered/${lang}/${shard}.jsonl.gz" \
+                --source "${source}" --kept "${work_dir}/filtered/${lang}/${shard}.jsonl.gz" \
                 --audio_dir "${work_dir}/audio/${lang}/${shard}" \
                 --rows_out "${work_dir}/rows/${lang}/${shard}.jsonl.gz"
             ;;

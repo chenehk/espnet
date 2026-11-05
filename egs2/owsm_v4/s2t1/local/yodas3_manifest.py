@@ -1,14 +1,18 @@
-"""Shard lists for cleaning YODAS v3.
+"""Shard lists for cleaning YODAS v3 (or YODAS2).
 
     list     write every shard of the languages OWSM has a token for to
              <work_dir>/manifest.tsv (lang, shard, bytes), listing the
-             languages left out and why
+             languages left out and why. For YODAS2 (--source yodas2), the
+             shards of a language's subsets <lang>000, <lang>001, ... (manual
+             subtitles) and/or <lang>100, ... (automatic captions) are listed
+             together as <NNN>_<shard>
     todo     print the shards (or, for filter, languages) a stage still has
              to do, one per line, for yodas3.sh to submit
     status   print per-language progress of every stage
 """
 
 import argparse
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -16,7 +20,9 @@ from pathlib import Path
 from utils import TO_ISO_LANGUAGE_CODE
 from yodas3_langs import owsm_tokens
 
-REPO = "espnet/yodas3"
+REPO = {"yodas3": "espnet/yodas3", "yodas2": "espnet/yodas2"}
+YODAS2_SUBSET = re.compile(r"^(?P<lang>[a-z]+)(?P<num>\d{3})$")
+YODAS2_KIND = {"manual": "0", "auto": "1"}
 
 
 def read_manifest(work_dir: Path):
@@ -34,29 +40,47 @@ def stage_done(work_dir: Path, stage: str, lang: str, shard: str = None) -> bool
     raise ValueError(stage)
 
 
+def list_shards(api, args):
+    """(lang, shard, bytes) of every shard on the Hub, before language checks."""
+    repo = REPO[args.source]
+    top = [
+        e.path.split("/")[-1]
+        for e in api.list_repo_tree(repo, path_in_repo="data", repo_type="dataset")
+    ]
+    if args.source == "yodas3":
+        dirs = [(name, name, "") for name in top]
+    else:
+        kinds = {YODAS2_KIND[k] for k in args.subsets.split(",")}
+        dirs = []
+        for name in top:
+            m = YODAS2_SUBSET.match(name)
+            if m and m["num"][0] in kinds:
+                dirs.append((name, m["lang"], m["num"] + "_"))
+    if args.langs:
+        dirs = [d for d in dirs if d[1] in args.langs.split(",")]
+    rows = []
+    for subdir, lang, prefix in dirs:
+        tree = api.list_repo_tree(
+            repo, path_in_repo=f"data/{subdir}/audio", repo_type="dataset"
+        )
+        for e in tree:
+            if e.path.endswith((".tar", ".tar.gz")):
+                stem = e.path.split("/")[-1].split(".")[0]
+                rows.append((lang, prefix + stem, e.size))
+    return rows
+
+
 def cmd_list(args):
     from ctc_seg import owsm_langs
     from huggingface_hub import HfApi
 
-    api = HfApi()
-    langs = sorted(
-        e.path.split("/")[-1]
-        for e in api.list_repo_tree(REPO, path_in_repo="data", repo_type="dataset")
-    )
-    if args.langs:
-        langs = [lang for lang in langs if lang in args.langs.split(",")]
     rows, skipped = [], {}
-    for lang in langs:
+    for lang, shard, size in list_shards(HfApi(), args):
         iso = TO_ISO_LANGUAGE_CODE.get(lang)
         if iso is None or not owsm_tokens(iso) <= set(owsm_langs):
             skipped[lang] = iso
             continue
-        tree = api.list_repo_tree(
-            REPO, path_in_repo=f"data/{lang}/audio", repo_type="dataset"
-        )
-        for e in tree:
-            if e.path.endswith(".tar"):
-                rows.append((lang, Path(e.path).stem, e.size))
+        rows.append((lang, shard, size))
     args.work_dir.mkdir(parents=True, exist_ok=True)
     with open(args.work_dir / "manifest.tsv", "w") as f:
         for lang, shard, size in sorted(rows):
@@ -108,6 +132,12 @@ def main():
         p.add_argument("--work_dir", type=Path, required=True)
         if name == "list":
             p.add_argument("--langs", help="Comma-separated subset, e.g. en,yue")
+            p.add_argument("--source", choices=sorted(REPO), default="yodas3")
+            p.add_argument(
+                "--subsets",
+                default="manual",
+                help="YODAS2 only: manual, auto, or manual,auto",
+            )
         if name == "todo":
             p.add_argument(
                 "--stage", choices=("pass1", "filter", "pass2"), required=True

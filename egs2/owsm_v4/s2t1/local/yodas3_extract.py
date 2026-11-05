@@ -1,7 +1,7 @@
 """Pass 2 of cleaning YODAS v3: write the audio of the kept utterances of one
 shard.
 
-The shard tar is streamed again, and for each recording with kept utterances
+The shard is streamed again, and for each recording with kept utterances
 only those spans are decoded to 16 kHz mono and written, one after another
 with a short silence between them, to one Ogg Opus file per recording. The
 utterances are written to --rows_out with ``wav_path``, ``start_time`` and
@@ -16,7 +16,6 @@ import gzip
 import json
 import logging
 import sys
-import tarfile
 import threading
 import time
 from collections import defaultdict
@@ -25,13 +24,14 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from yodas3_io import FS, ResumableReader, decode, hub_headers, shard_url
+from yodas3_io import FS, ResumableReader, decode, hub_headers, recordings, shard_url
 
 
 def get_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--lang", required=True, help="YODAS language, e.g. en")
     parser.add_argument("--shard", required=True, help="Shard name, e.g. 0000")
+    parser.add_argument("--source", choices=("yodas3", "yodas2"), default="yodas3")
     parser.add_argument(
         "--kept", type=Path, required=True, help="yodas3_filter.py output of the shard"
     )
@@ -102,18 +102,17 @@ def main():
     rows_tmp = args.rows_out.with_name(f".{args.rows_out.name}.tmp")
     futures = {}
     if wanted:
-        reader = ResumableReader(shard_url(args.lang, args.shard), hub_headers())
+        reader = ResumableReader(
+            shard_url(args.lang, args.shard, args.source), hub_headers()
+        )
         pool = ThreadPoolExecutor(args.workers)
         # bounds the undecoded recordings held in memory
         slots = threading.BoundedSemaphore(2 * args.workers)
-        tar = tarfile.open(fileobj=reader, mode="r|")
-        for member in tar:
-            if not member.isfile():
+        for stem, _, data in recordings(
+            args.lang, args.shard, args.source, wanted=wanted.keys(), reader=reader
+        ):
+            if data is None or stem in futures:
                 continue
-            stem, ext = member.name.rsplit(".", 1)
-            if ext == "json" or stem not in wanted or stem in futures:
-                continue
-            data = tar.extractfile(member).read()
             slots.acquire()
             futures[stem] = pool.submit(
                 write_recording,
