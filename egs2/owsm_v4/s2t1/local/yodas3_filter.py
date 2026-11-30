@@ -12,6 +12,12 @@ The same two filters as filter_lid.py and filter_score.py for YODAS2:
     score   among those, keep it if every one of its segments has a CTC
             confidence at or above the language's 10% quantile
 
+The speech predictions are OWSM v4 102M's from pass 1, or with --speech_lid
+frontia those of Frontia LID in lid_frontia.jsonl.gz beside them. By default
+the quantile is over the segments that pass LID; with --threshold_topk K it is
+over the segments of the utterances whose label is in the speech top K
+instead, so that admitting a wider top k does not also loosen the threshold.
+
 The quantile is over all segments of the language, so this reads every shard
 of pass 1 twice, once for the threshold and once to write, and holds only the
 confidences in memory rather than the utterances.
@@ -31,6 +37,8 @@ import numpy as np
 from utils import TO_ISO_LANGUAGE_CODE
 from yodas3_langs import accepted, to_iso3
 
+NOT_IN_TOP = 99
+
 
 def get_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -42,6 +50,19 @@ def get_parser():
     parser.add_argument("--quantile", type=float, default=0.10)
     parser.add_argument("--speech_topk", type=int, default=3)
     parser.add_argument("--min_speech_recall", type=float, default=0.5)
+    parser.add_argument(
+        "--speech_lid",
+        choices=("owsm", "frontia"),
+        default="owsm",
+        help="frontia reads lid_frontia.jsonl.gz, written by a separate scoring pass",
+    )
+    parser.add_argument(
+        "--threshold_topk",
+        type=int,
+        default=None,
+        help="Take the quantile over utterances with the label in the speech "
+        "top K (speech check always applied) rather than over those passing LID",
+    )
     parser.add_argument(
         "--allow_incomplete",
         action="store_true",
@@ -57,27 +78,36 @@ def read_jsonl(path):
             yield json.loads(line)
 
 
-def lid_rows(shard_dir, ok, k):
-    """``(utt_id, text passes, speech passes)`` for each utterance of a shard."""
+def lid_rows(shard_dir, ok, speech_lid):
+    """``(utt_id, text passes, rank of the label in the speech top)`` for each
+    utterance of a shard; the rank is NOT_IN_TOP when the label is absent."""
+    speech = None
+    if speech_lid == "frontia":
+        if not (shard_dir / "FRONTIA_DONE").exists():
+            raise RuntimeError(f"{shard_dir} has no Frontia scores")
+        speech = {r["utt_id"]: r["top"] for r in read_jsonl(shard_dir / "lid_frontia.jsonl.gz")}
     for row in read_jsonl(shard_dir / "lid.jsonl.gz"):
         text = to_iso3(row["text_pred"])
         prev = row["prev_text_pred"]
         prev = text if prev == "<na>" else to_iso3(prev)
-        speech = row.get("speech_top", [row["speech_pred"]])[:k]
-        yield (
-            row["utt_id"],
-            text in ok and prev in ok,
-            any(to_iso3(p) in ok for p in speech),
-        )
+        if speech is None:
+            top = row.get("speech_top", [row["speech_pred"]])
+        else:
+            top = speech.get(row["utt_id"], [])
+        rank = next((i for i, p in enumerate(top) if to_iso3(p) in ok), NOT_IN_TOP)
+        yield row["utt_id"], text in ok and prev in ok, rank
 
 
-def lid_passed(shard_dir, ok, k, use_speech):
-    """Ids of the shard's utterances that pass the LID filter."""
-    return {
-        utt_id
-        for utt_id, text_ok, speech_ok in lid_rows(shard_dir, ok, k)
-        if text_ok and (speech_ok or not use_speech)
-    }
+def lid_passed(shard_dir, ok, speech_lid, k, use_speech, threshold_k):
+    """Ids of the shard's utterances that pass the LID filter, and of those in
+    the threshold pool (the same set unless threshold_k is given)."""
+    passed, pool = set(), set()
+    for utt_id, text_ok, rank in lid_rows(shard_dir, ok, speech_lid):
+        if text_ok and (rank < k or not use_speech):
+            passed.add(utt_id)
+        if text_ok and threshold_k is not None and rank < threshold_k:
+            pool.add(utt_id)
+    return passed, (pool if threshold_k is not None else passed)
 
 
 def main():
@@ -97,13 +127,13 @@ def main():
 
     text_ok_n = speech_ok_n = 0
     for d in done:
-        for _, text_ok, speech_ok in lid_rows(d, ok, args.speech_topk):
+        for _, text_ok, rank in lid_rows(d, ok, args.speech_lid):
             text_ok_n += text_ok
-            speech_ok_n += text_ok and speech_ok
+            speech_ok_n += text_ok and rank < args.speech_topk
     speech_recall = speech_ok_n / text_ok_n if text_ok_n else 0.0
     use_speech = speech_recall >= args.min_speech_recall
     logging.info(
-        f"{args.lang}: label in speech top {args.speech_topk} for "
+        f"{args.lang}: label in {args.speech_lid} speech top {args.speech_topk} for "
         f"{speech_recall:.1%} of {text_ok_n} text-verified utterances; "
         f"speech check {'on' if use_speech else 'off'}"
     )
@@ -112,7 +142,9 @@ def main():
     counts = dict(longform=0, lid=0, score=0)
     confidences = []
     for d in done:
-        passed = lid_passed(d, ok, args.speech_topk, use_speech)
+        passed, pool = lid_passed(
+            d, ok, args.speech_lid, args.speech_topk, use_speech, args.threshold_topk
+        )
         for u in read_jsonl(d / "all_data.jsonl.gz"):
             dur = (u["end_time"] - u["start_time"]) / 3600
             hours["longform"] += dur
@@ -120,6 +152,7 @@ def main():
             if u["utt_id"] in passed:
                 hours["lid"] += dur
                 counts["lid"] += 1
+            if u["utt_id"] in pool:
                 confidences.append(np.asarray(u["confidences"], dtype=np.float32))
     if not confidences:
         sys.exit(f"no {args.lang} utterance passed LID")
@@ -130,7 +163,9 @@ def main():
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for d in done:
-        passed = lid_passed(d, ok, args.speech_topk, use_speech)
+        passed, _ = lid_passed(
+            d, ok, args.speech_lid, args.speech_topk, use_speech, args.threshold_topk
+        )
         tmp = args.out_dir / f".{d.name}.jsonl.gz.tmp"
         with gzip.open(tmp, "wt", encoding="utf-8") as f:
             for u in read_jsonl(d / "all_data.jsonl.gz"):
@@ -143,9 +178,11 @@ def main():
     summary = {
         "lang": args.lang,
         "accepted": sorted(ok),
+        "speech_lid": args.speech_lid,
         "speech_topk": args.speech_topk,
         "speech_recall": speech_recall,
         "speech_check": use_speech,
+        "threshold_topk": args.threshold_topk,
         "quantile": args.quantile,
         "threshold": threshold,
         "n_segments": n_segments,
