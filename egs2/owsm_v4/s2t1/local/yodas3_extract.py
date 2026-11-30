@@ -15,6 +15,7 @@ import argparse
 import gzip
 import json
 import logging
+import resource
 import sys
 import threading
 import time
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from yodas3_io import FS, ResumableReader, decode, hub_headers, recordings, shard_url
+from yodas3_io import FS, LocalReader, decode, recordings, shard_reader
 
 
 def get_parser():
@@ -75,7 +76,7 @@ def write_recording(stem, data, utts, out_path, gap):
     # the same OWSM-CTC v4 WER as the source on 600 YODAS v3 English utterances
     sf.write(tmp, np.concatenate(pieces), FS, format="OGG", subtype="OPUS")
     tmp.rename(out_path)
-    return rows, out_path.stat().st_size
+    return rows, out_path.stat().st_size, len(audio) / FS
 
 
 def main():
@@ -98,12 +99,18 @@ def main():
 
     stats = dict(lang=args.lang, shard=args.shard, n_rec=len(wanted), n_utt=0)
     stats.update(n_written=0, n_failed=0, kept_sec=0.0, bytes=0)
+    stats.update(workers=args.workers, source_sec=0.0, longest_rec_sec=0.0)
+    stats.update(read_bytes=0, from_mirror=False, reconnects=0)
     args.rows_out.parent.mkdir(parents=True, exist_ok=True)
     rows_tmp = args.rows_out.with_name(f".{args.rows_out.name}.tmp")
     futures = {}
     if wanted:
-        reader = ResumableReader(
-            shard_url(args.lang, args.shard, args.source), hub_headers()
+        reader = shard_reader(args.lang, args.shard, args.source)
+        stats["from_mirror"] = isinstance(reader, LocalReader)
+        logging.info(
+            f"pass2 {args.lang}/{args.shard} from "
+            f"{'mirror' if stats['from_mirror'] else 'hub'}: "
+            f"{len(wanted)} recordings, {args.workers} workers"
         )
         pool = ThreadPoolExecutor(args.workers)
         # bounds the undecoded recordings held in memory
@@ -126,6 +133,7 @@ def main():
             if len(futures) == len(wanted):
                 break
         stats["reconnects"] = reader.reconnects
+        stats["read_bytes"] = reader.pos
 
     with gzip.open(rows_tmp, "wt", encoding="utf-8") as f:
         for stem in sorted(wanted):
@@ -134,7 +142,7 @@ def main():
                 logging.error(f"{stem} is not in the shard")
                 continue
             try:
-                rows, nbytes = futures[stem].result()
+                rows, nbytes, audio_sec = futures[stem].result()
             except Exception as e:
                 stats["n_failed"] += 1
                 logging.error(f"{stem}: {e!r}")
@@ -145,7 +153,16 @@ def main():
             stats["n_utt"] += len(rows)
             stats["n_written"] += 1
             stats["bytes"] += nbytes
+            stats["source_sec"] += audio_sec
+            stats["longest_rec_sec"] = max(stats["longest_rec_sec"], audio_sec)
     stats["wall"] = time.time() - t_start
+    # The decode runs in ffmpeg children, so their time and their peak are
+    # charged to RUSAGE_CHILDREN, not to this process.
+    mine = resource.getrusage(resource.RUSAGE_SELF)
+    kids = resource.getrusage(resource.RUSAGE_CHILDREN)
+    stats["peak_rss_mb"] = mine.ru_maxrss / 1024
+    stats["peak_child_rss_mb"] = kids.ru_maxrss / 1024
+    stats["cpu_sec"] = mine.ru_utime + mine.ru_stime + kids.ru_utime + kids.ru_stime
     (args.audio_dir / "stats.json").write_text(json.dumps(stats, indent=2))
     logging.info(json.dumps(stats))
     if stats["n_failed"]:

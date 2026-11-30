@@ -14,6 +14,7 @@ import os
 import subprocess
 import tarfile
 import time
+from pathlib import Path
 
 import numpy as np
 import requests
@@ -34,16 +35,56 @@ def yodas2_subset(lang: str, shard: str):
     return f"{lang}{num}", name
 
 
-def shard_url(lang: str, shard: str, source: str = "yodas3") -> str:
+def shard_path(lang: str, shard: str, source: str = "yodas3") -> str:
+    """The shard's path inside the repository, the same on the Hub and on disk."""
     if source == "yodas2":
         subset, name = yodas2_subset(lang, shard)
-        return f"{REPO_URL[source]}/data/{subset}/audio/{name}.tar.gz"
-    return f"{REPO_URL[source]}/data/{lang}/audio/{shard}.tar"
+        return f"data/{subset}/audio/{name}.tar.gz"
+    return f"data/{lang}/audio/{shard}.tar"
+
+
+def shard_url(lang: str, shard: str, source: str = "yodas3") -> str:
+    return f"{REPO_URL[source]}/{shard_path(lang, shard, source)}"
+
+
+def mirror_root(source: str = "yodas3"):
+    """A local copy of the audio repository, from $YODAS3_MIRROR or $YODAS2_MIRROR.
+
+    Delta already holds all 42,138 YODAS2 shards the cleaning names, laid out
+    exactly as the Hub lays them out, so pass 2 need not stream 60 TB of them.
+    """
+    root = os.environ.get(f"{source.upper()}_MIRROR")
+    return Path(root) if root else None
+
+
+def mirror_file(name: str, source: str = "yodas3"):
+    """``name`` under the local mirror, or None if there is no copy of it."""
+    root = mirror_root(source)
+    if root is None:
+        return None
+    path = root / name
+    return path if path.is_file() else None
 
 
 def hub_headers() -> dict:
     token = os.environ.get("HF_TOKEN")
     return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+class LocalReader:
+    """``ResumableReader``'s interface over a file on disk, so a caller that
+    has a mirror reads from it without knowing which it got."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.total = self.path.stat().st_size
+        self.pos, self.reconnects = 0, 0
+        self.raw = open(self.path, "rb")
+
+    def read(self, n=-1):
+        b = self.raw.read(n)
+        self.pos += len(b)
+        return b
 
 
 class ResumableReader:
@@ -84,6 +125,14 @@ class ResumableReader:
         return b
 
 
+def shard_reader(lang: str, shard: str, source: str = "yodas3", headers=None):
+    """Read the shard from the local mirror when it holds it, else from the Hub."""
+    local = mirror_file(shard_path(lang, shard, source), source)
+    if local is not None:
+        return LocalReader(local)
+    return ResumableReader(shard_url(lang, shard, source), headers or hub_headers())
+
+
 def decode(data: bytes) -> np.ndarray:
     """Decode a webm to 16 kHz mono float32, as the alignment reads it."""
     r = subprocess.run(
@@ -100,17 +149,24 @@ def decode(data: bytes) -> np.ndarray:
 def _yodas2_metadata(lang, shard, headers):
     """{recording id: metadata} of a YODAS2 shard, in the YODAS v3 format."""
     subset, name = yodas2_subset(lang, shard)
-    base = f"{REPO_URL['yodas2']}/data/{subset}"
-    r = requests.get(f"{base}/duration/{name}.txt", headers=headers, timeout=120)
-    r.raise_for_status()
+    base = f"data/{subset}"
+
+    def fetch(suffix, timeout):
+        local = mirror_file(f"{base}/{suffix}", "yodas2")
+        if local is not None:
+            return local.read_text()
+        r = requests.get(
+            f"{REPO_URL['yodas2']}/{base}/{suffix}", headers=headers, timeout=timeout
+        )
+        r.raise_for_status()
+        return r.text
+
     lengths = {}
-    for line in r.text.splitlines():
+    for line in fetch(f"duration/{name}.txt", 120).splitlines():
         rec_id, sec = line.rsplit(None, 1)
         lengths[rec_id] = float(sec)
-    r = requests.get(f"{base}/text/{name}.json", headers=headers, timeout=300)
-    r.raise_for_status()
     meta = {}
-    for entry in r.json():
+    for entry in json.loads(fetch(f"text/{name}.json", 300)):
         transcript = []
         # utterance ids are <recording id>-<index>-<start>-<end>, in centiseconds
         for utt_id, text in entry["text"].items():
@@ -129,7 +185,7 @@ def recordings(lang, shard, source="yodas3", wanted=None, reader=None):
     and text) and ``length`` in seconds; it is {} when missing. Audio is None
     when missing, or when the id is not in ``wanted``."""
     headers = hub_headers()
-    reader = reader or ResumableReader(shard_url(lang, shard, source), headers)
+    reader = reader or shard_reader(lang, shard, source, headers)
     if source == "yodas2":
         meta = _yodas2_metadata(lang, shard, headers)
         tar = tarfile.open(fileobj=reader, mode="r|gz")

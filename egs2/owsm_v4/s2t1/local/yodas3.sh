@@ -33,6 +33,7 @@ pass1_time=08:00:00
 filter_time=12:00:00
 pass2_shards_per_task=6
 pass2_time=04:00:00
+pass2_workers=16   # decoding threads per task; each holds a whole recording in memory
 max_running=50
 
 . utils/parse_options.sh || exit 1
@@ -61,7 +62,7 @@ submit() {
         --array="0-$((tasks - 1))%${max_running}" \
         -o "${work_dir}/logs/${name}.%A_%a.log" \
         local/yodas3_task.sh "${name}" "${todo}" "${per_task}" "${work_dir}" \
-        "${lid176}" "${glotlid}" "${source}"
+        "${lid176}" "${glotlid}" "${source}" "${pass2_workers}"
     log "${name}: ${n} items in ${tasks} array tasks, listed in ${todo}"
 }
 
