@@ -1,0 +1,36 @@
+# FLEURS corpus settings shared by dataset/builder.py and dataset/dataset.py.
+# Nothing here is a training hyper-parameter; those live in conf/training.yaml.
+
+builder:
+  # Where the corpus is looked for, in order:
+  #   1. `corpus_dir` given explicitly (training.yaml: `dataset_dir`)
+  #   2. the directory named by the environment variable below
+  #   3. the course-wide shared copy on Delta
+  # The first candidate that contains data/<lang>/ wins.
+  source_env_var: FLEURS
+  # All 102 languages, symlinked by local/link_fleurs.py (class copy has en_us only).
+  default_corpus_dir: /work/hdd/bjdh/sjin2/proj/data/fleurs
+  # On-disk layout (that of the google/fleurs Hugging Face repository):
+  # data/<lang>/<split>.tsv and data/<lang>/audio/<split>/*.wav
+  required_splits:
+    - train
+    - dev
+    - test
+
+dataset:
+  # Split names accepted by Dataset(split=...) -> on-disk split name.
+  split_aliases:
+    train: train
+    dev: dev
+    validation: dev
+    test: test
+  # Columns of data/<lang>/<split>.tsv (tab separated, no header line).
+  tsv_columns:
+    - id
+    - filename
+    - raw_transcription
+    - transcription
+    - chars
+    - num_samples
+    - gender
+  sampling_rate: 16000

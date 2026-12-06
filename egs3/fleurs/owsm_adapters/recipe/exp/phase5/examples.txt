@@ -1,0 +1,160 @@
+== ar_eg 412
+REF  كما أثنى الزملاء المصارعون على لونا
+pretrained                   كما أستن أزمالا المصارون على لونا
+fullft                       كما أسن أز م لاء المصارعون على لونة
+adapter_houlsby_ffn_b128     كما اثن الزملاء المصارعون على لونة
+adapter_lora_all_r8          كما أثناء الزملاء المسارعون على الونة
+adapter_lora_qv_r8           كما أثن أزمة لإلصار وان على لونا
+
+== ar_eg 413
+REF  كما أثنى الزملاء المصارعون على لونا
+pretrained                   كما أثنز ملا ألم صاره ونعلا لونه
+fullft                       كما أثنة الزوم لاء المسارعون على لونا
+adapter_houlsby_ffn_b128     كما أثناء الزمالاء المصارعون على لا لون
+adapter_lora_all_r8          كما أثنة الز ملاء المسارعون على لونة
+adapter_lora_qv_r8           كما أثنز زملاء المسار وحين على لونا
+
+== ar_eg 90
+REF  لا تحتاج إلى يخت في الأرخبيل والبحيرات
+pretrained                   لا تحدث إلى يختفي الأرخ بيل والبحيرات
+fullft                       لا تحتاج إلى يخت في الأرخ بيل والبحيرات
+adapter_houlsby_ffn_b128     لا يتحدث إلى يختفي الأرخ بيل والبحيرات
+adapter_lora_all_r8          لا تحتاج إلى يختفي الأرخ بيل والبحيرات
+adapter_lora_qv_r8           لا تاحتاج إلى يخت في الأرخ بيل والبحيرات
+
+== ar_eg 91
+REF  لا تحتاج إلى يخت في الأرخبيل والبحيرات
+pretrained                   ل ت ح ت ك ل ي خ ت ف ي ال أ ر خ ب ل والب ه ير ات
+fullft                       لا تحتاج إلى يختفي الأرخبيل والبحيرات
+adapter_houlsby_ffn_b128     لا تحتاج إلى يختفي الأرخبيل والبحيرات
+adapter_lora_all_r8          لا تاحتاج إلى يختفي الأرخ بيل والبحيرات
+adapter_lora_qv_r8           لا تاحتج إلى يخت في الأرخ بيل والبحيرات
+
+== mt_mt 127
+REF  lottaturi sħabha wkoll taw ġieħ lil luna
+pretrained                   lottaturi saba u kolta u jiħli l illuna
+fullft                       l ottaturi tagħba wkoll ta' uġigħ lilluna
+adapter_houlsby_ffn_b128     l otturi sħaba' wkoll ta' u ġiex li l luna
+adapter_lora_all_r8          l otturi sħaba ukoll ta' u ġieħ lil luna
+adapter_lora_qv_r8           l ottaturi sħaba ukoll tawġiħ lil luna
+
+== mt_mt 128
+REF  lottaturi sħabha wkoll taw ġieħ lil luna
+pretrained                   lottatur is xaba u kolta u ġi ħli l luna
+fullft                       l ottaturi sħaba u wkoll tawġiħ liluna
+adapter_houlsby_ffn_b128     l ottaturi sħaba wkoll ta' u ġieħ liluna
+adapter_lora_all_r8          l otturi sħaba wkoll taw ġieħ liluna
+adapter_lora_qv_r8           l ottaturi sħaba u kollha u ġieħ li l iluna
+
+== mt_mt 129
+REF  lottaturi sħabha wkoll taw ġieħ lil luna
+pretrained                   lottatur is haba u kolta u għi ħal il luna
+fullft                       l ottaturi sħaba wkoll tawġi ħlir luna
+adapter_houlsby_ffn_b128     l otturi sħaba' wkoll ta' u ġieħ lil luna
+adapter_lora_all_r8          l otturi sħaba wkoll tawġieħ lil luna
+adapter_lora_qv_r8           l ottaturi sħaba wkoll ta' ewġi ħli l luna
+
+== mt_mt 93
+REF  fl arċipelagi u l lagi m'għandekx bżonn jott bilfors
+pretrained                   fla r cipe l agi u l agi m an tekx bżonn jodd vil forssi
+fullft                       fl arċipelagi u l lagi ma nteġ bżonn jogħod fil forzi
+adapter_houlsby_ffn_b128     fl arċipela jiwlagi ma antekx bżonjod fil forzi
+adapter_lora_all_r8          fl arċipela giegħu l lagi ma' intexx bżonn jogħod fil forzi
+adapter_lora_qv_r8           fl arċipela jiwllagi mant teks bżonn jod vil forzi
+
+== ga_ie 761
+REF  thug comh iomrascálaithe a n ómós do luna freisin
+pretrained                   há dcao emarscaála a no mhas do leonna freis ing
+fullft                       chodh chomh emirscéaladh a nó más dul úna freisin
+adapter_houlsby_ffn_b128     thug chomh emascála a n ó más d'fhúil ina freisin
+adapter_lora_all_r8          thug chomh emir scéaladh a nómas dóllúna freisin
+adapter_lora_qv_r8           thódh có emirscaille a n ómáis dóllúr na freisin
+
+== ga_ie 762
+REF  thug comh iomrascálaithe a n ómós do luna freisin
+pretrained                   hhun co emirs telíoithe an no mós da lína frais imh
+fullft                       thonn comh emirscéalaithe a nó más do linn a freisin
+adapter_houlsby_ffn_b128     thal comh' emar scéalaithe a n ó mós do líonan fraiseáin
+adapter_lora_all_r8          thug chomh emmer scéalaithe anómás do luine freisin
+adapter_lora_qv_r8           thun cúmh emirs céalaíthe a n ó móis do luain a freisin
+
+== ga_ie 763
+REF  thug comh iomrascálaithe a n ómós do luna freisin
+pretrained                   hulk coa emerscalia a no mas d'bhóithe na frais sina
+fullft                       thug chomh emirscéalaí a n ó más go lena na freisin
+adapter_houlsby_ffn_b128     thug comh'emmerscéalaíoch an n ó más bolra na freisin
+adapter_lora_all_r8          thug comh emmerscéiliú a nómas beulu na freisin
+adapter_lora_qv_r8           thug có emirscailí de an n ómáis beoladh na freisin
+
+== ga_ie 37
+REF  scaoil rolanda mendoza a raidhfil m16 leis na turasóirí
+pretrained                   sío róilandá mendoza ar a ráil an chéidig leis an térasáirí
+fullft                       sile rolanda monteosa a rath fhill n shéadfadh leis an t earsóirí
+adapter_houlsby_ffn_b128     súl rollanda lanntóise a rath i n 16 leis an t ársóirí
+adapter_lora_all_r8          súil rollanda mendoza a raibh fíoil n6g leis an t airseoirí
+adapter_lora_qv_r8           siad rolanda mhain dóiza a raibh ull n sé déag leis an t orsaí
+
+== mn_mn 156
+REF  захирагч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+pretrained                   цахирч генраалын алтын нийг гадны нээ бумбөгд тэлбөрчи
+fullft                       захиригч генералын албаны нь нэг бөмбөг дэлбэрчээ
+adapter_houlsby_ffn_b128     захирч генералын албаны хаднаны бөмбөг дэлбэрчээ
+adapter_lora_all_r8          захиргач генералын албаны хот нь нэг бөм бүгд илбэрчээ
+adapter_lora_qv_r8           захирж генралын албаны гадна нэг бөмбөг дэлбэрчээ
+
+== mn_mn 157
+REF  захирагч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+pretrained                   захирж генер ар явдал нь нийг бат нь нөгөөмбөг дэлбөржээ
+fullft                       захирч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+adapter_houlsby_ffn_b128     захигч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+adapter_lora_all_r8          захирч генерал ялбаны гадна нэг бөмбөг дэлбэрчээ
+adapter_lora_qv_r8           захигч генерал ялаа бэний гадна нэг бэмбэг дэлбэрчээ
+
+== mn_mn 158
+REF  захирагч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+pretrained                   захирч гэсэн раасаа алд нь агаад нөгөө бүмүү дэлг бишжээ
+fullft                       захирч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+adapter_houlsby_ffn_b128     захирч генералын албаны гадна нэг бөмбөг дэлбэрчээ
+adapter_lora_all_r8          захирч генеральзын албаны гадна нэг бөмбөг дэлбэрчээ
+adapter_lora_qv_r8           захирч генразий албаны гадаатан нэг бүмэгд л бичээ
+
+== mn_mn 529
+REF  тэгэхээр ноотыг тэмдэг болгон энгийнээр нэмсэн байна
+pretrained                   текер наадаг тэнд үг болсон энгийн нэмсэн бэ
+fullft                       тэгэхээр наткийг тэмдэг болсон энгийн энэ нэмсэн байна
+adapter_houlsby_ffn_b128     тэгэхээр натыг тэмдэг болгон энгийн энэ нэмсэн байна
+adapter_lora_all_r8          тэгэх эрнатыг тэндэх болгон энгийнээ нэмсэн байна
+adapter_lora_qv_r8           тэгэхээр натык тэндийг болгон энгийн эн эмсэн байна
+
+== da_dk 665
+REF  andre brydere hyldede også luna
+pretrained                   andra podda og hjilde og søl høne
+fullft                       andre bryderer og hylåde også lunde
+adapter_houlsby_ffn_b128     andre bruder og hylode også lune
+adapter_lora_all_r8          andre bruderer og hyllede og såsolune
+adapter_lora_qv_r8           andre broeder er høleve også luner
+
+== da_dk 666
+REF  andre brydere hyldede også luna
+pretrained                   andre på dære hjlæde ogser lule
+fullft                       andre båder hølede også lule
+adapter_houlsby_ffn_b128     andre bådere hhyled også lyla
+adapter_lora_all_r8          andre boedere hyllede også lula
+adapter_lora_qv_r8           andre bådere høled også lunde
+
+== da_dk 667
+REF  andre brydere hyldede også luna
+pretrained                   antra brøder hjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+fullft                       andre bryder hølde også luna
+adapter_houlsby_ffn_b128     andre bryder og hylvede også luna
+adapter_lora_all_r8          andre bryder og hylighede også luna
+adapter_lora_qv_r8           andre bryder hølde også luna
+
+== da_dk 772
+REF  rolando mendoza affyrede sin m16 mod turisterne
+pretrained                   rolando min dose af hør sjæn imsesten mod tur isterne
+fullft                       rolando mendose afførede sin e timeste mod turisterne
+adapter_houlsby_ffn_b128     rolando mindusa er afføjet sin hjem 16 mod turisterne
+adapter_lora_all_r8          rolando mendosa af føret sin eftersejsten mod turisterne
+adapter_lora_qv_r8           rolando men dosa er af føret sin emsejs den mod turisterne
+

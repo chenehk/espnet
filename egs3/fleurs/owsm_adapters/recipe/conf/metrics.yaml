@@ -1,0 +1,33 @@
+##########################################################
+#                 METRIC SCORING SETTING                 #
+##########################################################
+# Quick usage:
+#   python run.py --stages measure \
+#       --training_config conf/training.yaml \
+#       --inference_config conf/inference.yaml --metrics_config conf/metrics.yaml
+#
+# Scores every `<test_name>/` directory under `${inference_dir}` that `infer`
+# wrote. `run.py` copies `exp_tag`/`exp_dir`/`inference_dir` from the other
+# configs, so pass `--inference_config conf/inference_pretrained.yaml` to score
+# the pretrained model's outputs instead.
+
+recipe_dir: .
+exp_tag:
+exp_dir: ${recipe_dir}/exp/${exp_tag}
+
+# `hyp_norm`/`ref_norm` are lower-cased and unpunctuated by
+# src/inference.py:normalize_text, so OWSM's cased, punctuated output is
+# scored on the same footing as FLEURS's normalized transcription.
+metrics:
+  - metric:
+      _target_: espnet3.systems.asr.metrics.wer.WER
+      ref_key: ref_norm
+      hyp_key: hyp_norm
+  - metric:
+      _target_: espnet3.systems.asr.metrics.cer.CER
+      ref_key: ref_norm
+      hyp_key: hyp_norm
+  - metric:
+      _target_: src.metrics.CERNoSpace
+      ref_key: ref_norm
+      hyp_key: hyp_norm

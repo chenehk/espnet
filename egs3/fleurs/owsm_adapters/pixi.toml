@@ -1,0 +1,23 @@
+# Project Python environment. Run ./setup_env.sh once; then `pixi shell` or `pixi run <cmd>`.
+# ESPnet is our own clone (./espnet), installed editable.
+
+[workspace]
+name = "owsm-adapter"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+ffmpeg = "*"
+git = "*"
+pip = "*"
+setuptools = ">=77.0.3,<82"
+
+[pypi-dependencies]
+torch = "==2.11.0"
+torchaudio = "==2.11.0"
+espnet = { path = "../../..", editable = true, extras = ["train", "asr", "s2t"] }
+espnet-model-zoo = "*"
+jiwer = "*"
+loralib = "*"
+peft = "*"

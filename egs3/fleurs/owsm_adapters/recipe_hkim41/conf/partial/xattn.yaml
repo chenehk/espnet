@@ -1,0 +1,5 @@
+# F2-xattn: decoder cross-attention only, all blocks. Regexes are searched in names from
+# `python ../local/list_params.py`; everything they do not match is frozen.
+partial_id: xattn
+trainable:
+  - ^decoder\.decoders\.\d+\.src_attn\.

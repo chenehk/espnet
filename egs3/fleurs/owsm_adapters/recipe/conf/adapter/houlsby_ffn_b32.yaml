@@ -1,0 +1,9 @@
+# A1: Houlsby b32, encoder + decoder feed-forwards
+adapter_id: houlsby_ffn_b32
+lr: 1.0e-3
+adapter:
+  type: houlsby
+  bottleneck: 32
+  targets:
+    - ^encoder\.encoders\.\d+\.feed_forward$
+    - ^decoder\.decoders\.\d+\.feed_forward$

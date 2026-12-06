@@ -1,0 +1,8 @@
+# A1: Houlsby b64 after the feed-forward of every decoder block
+adapter_id: houlsby_dec_b64
+lr: 1.0e-3
+adapter:
+  type: houlsby
+  bottleneck: 64
+  targets:
+    - ^decoder\.decoders\.\d+\.feed_forward$

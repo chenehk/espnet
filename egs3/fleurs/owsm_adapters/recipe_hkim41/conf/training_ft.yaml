@@ -1,0 +1,182 @@
+##########################################################
+#      OWSM v4 fine-tuning on one language of FLEURS     #
+##########################################################
+# Quick usage (one GPU; see README.md for Delta/SLURM):
+#   python run.py --stages create_dataset prepare_pretrained collect_stats train \
+#       --training_config conf/training.yaml
+#
+# Stage -> tutorial step:
+#   create_dataset      Step 2  (check the FLEURS language is on disk)
+#   prepare_pretrained  Step 3  (download OWSM, export token list / BPE model)
+#   collect_stats       Step 5  (utterance lengths for length-based batching)
+#   train               Step 5  (fine-tune with Lightning)
+#
+# Everything below is one self-contained experiment. Copy this file to
+# conf/training_<something>.yaml for a variant; `exp_tag` keeps runs apart.
+
+##########################################################
+#                  SYSTEM AND PATH SETTING               #
+##########################################################
+num_device: 1
+num_nodes: 1
+recipe_dir: .
+data_dir: ${recipe_dir}/data
+exp_tag: owsm_v4_base_fleurs_${fleurs_lang}_fullft
+exp_dir: ${recipe_dir}/exp/${exp_tag}
+stats_dir: ${exp_dir}/stats
+# FLEURS corpus root. Leave empty to use $FLEURS, or failing that the shared
+# class copy (dataset/config.yaml).
+dataset_dir:
+
+##########################################################
+#              LANGUAGE AND PRETRAINED MODEL             #
+##########################################################
+# FLEURS names the language <language>_<region>; OWSM uses the ISO 639-3 code
+# inside angle brackets (<eng>). The class corpus holds en_us only.
+fleurs_lang: en_us
+owsm_lang: eng
+lang_sym: "<${owsm_lang}>"
+task_sym: "<asr>"
+
+# Base OWSM v4 (about 100M parameters). Larger models need more memory/time:
+# pretrained_model_tag: espnet/owsm_v4_small_370M
+pretrained_model_tag: espnet/owsm_v4_base_102M
+pretrained_dir: ${data_dir}/pretrained/${pretrained_model_tag}
+
+# `prepare_pretrained` stage: export token_list.txt and bpe.model here.
+prepare_pretrained:
+  model_tag: ${pretrained_model_tag}
+  output_dir: ${pretrained_dir}
+
+# `create_dataset` stage: keyword arguments of dataset/builder.py.
+create_dataset:
+  lang: ${fleurs_lang}
+  corpus_dir: ${dataset_dir}
+
+##########################################################
+#                    DATASET DEFINITION                  #
+##########################################################
+# Entries without `data_src` load `${recipe_dir}/dataset/__init__.py`, and
+# `data_src_args` are the keyword arguments of its `Dataset` class.
+dataset:
+  _target_: espnet3.components.data.data_organizer.DataOrganizer
+  _recursive_: false
+  recipe_dir: ${recipe_dir}
+  train:
+    - name: train
+      data_src_args:
+        split: train
+        lang: ${fleurs_lang}
+        lang_sym: ${lang_sym}
+        task_sym: ${task_sym}
+        corpus_dir: ${dataset_dir}
+  valid:
+    - name: dev
+      data_src_args:
+        split: dev
+        lang: ${fleurs_lang}
+        lang_sym: ${lang_sym}
+        task_sym: ${task_sym}
+        corpus_dir: ${dataset_dir}
+  # OWSM's preprocessor: tokenizes `text`, `text_prev`, `text_ctc` with the
+  # pretrained BPE model and pads/trims speech to the 30 s window. DataOrganizer
+  # sets `train` per split itself.
+  preprocessor:
+    _target_: espnet2.train.preprocessor.S2TPreprocessor
+    token_type: bpe
+    token_list: ${pretrained_dir}/token_list.txt
+    bpemodel: ${pretrained_dir}/bpe.model
+    text_prev_name: text_prev
+    text_ctc_name: text_ctc
+    fs: 16000
+
+##########################################################
+#                      MODEL SETTING                     #
+##########################################################
+model:
+  _target_: src.model.OWSMFinetuneModel
+  model_tag: ${pretrained_model_tag}
+  lang_sym: ${lang_sym}
+  device: cpu   # Lightning moves the module to the GPU
+
+##########################################################
+#            OPTIMIZER & SCHEDULER SETTING               #
+##########################################################
+optimizer:
+  _target_: torch.optim.Adam
+  lr: 1.0e-4
+
+# Multiply the learning rate by `gamma` after every `step_size` epochs
+# (`scheduler_interval: epoch`).
+scheduler:
+  _target_: torch.optim.lr_scheduler.StepLR
+  step_size: 1
+  gamma: 0.9
+scheduler_interval: epoch
+
+best_model_criterion:
+  - - valid/acc
+    - 3
+    - max
+
+seed: 2026
+# parameter initialization; empty keeps the pretrained weights as they are
+init:
+
+##########################################################
+#                   DATALOADER SETTING                   #
+##########################################################
+parallel:
+  env: local
+  n_workers: 4
+
+dataloader:
+  collate_fn:
+    _target_: espnet2.train.collate_fn.CommonCollateFn
+    int_pad_value: -1
+  train:
+    iter_factory:
+      _target_: espnet2.iterators.sequence_iter_factory.SequenceIterFactory
+      shuffle: true
+      collate_fn: ${dataloader.collate_fn}
+      num_workers: 4
+      batches:
+        # `numel`: batches hold up to `batch_bins` input samples (16 kHz), so
+        # long utterances get fewer partners. `sorted`/`unsorted` use
+        # `batch_size` utterances instead.
+        type: numel
+        shape_files:
+          - ${stats_dir}/train/feats_shape
+        batch_size: 2
+        batch_bins: 3000000
+  valid:
+    iter_factory:
+      _target_: espnet2.iterators.sequence_iter_factory.SequenceIterFactory
+      shuffle: false
+      collate_fn: ${dataloader.collate_fn}
+      num_workers: 4
+      batches:
+        type: numel
+        shape_files:
+          - ${stats_dir}/valid/feats_shape
+        batch_size: 2
+        batch_bins: 2000000
+
+##########################################################
+#                    TRAINER SETTING                     #
+##########################################################
+# Full fine-tuning baseline (F1): 20 epochs over FLEURS train.
+trainer:
+  accelerator: auto
+  devices: ${num_device}
+  num_nodes: ${num_nodes}
+  max_epochs: 20
+  check_val_every_n_epoch: 1
+  gradient_clip_val: 1.0
+  log_every_n_steps: 5
+  logger:
+    - _target_: lightning.pytorch.loggers.TensorBoardLogger
+      save_dir: ${exp_dir}/tensorboard
+      name: tb_logger
+
+fit: {}

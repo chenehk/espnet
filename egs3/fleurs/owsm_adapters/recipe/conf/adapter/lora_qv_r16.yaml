@@ -1,0 +1,10 @@
+# A2: LoRA r16 on q,v of every attention layer
+adapter_id: lora_qv_r16
+lr: 1.0e-3
+adapter:
+  type: lora
+  rank: 16
+  alpha: 32
+  dropout: 0.0
+  targets:
+    - \.(attn|self_attn|src_attn)\.linear_[qv]$

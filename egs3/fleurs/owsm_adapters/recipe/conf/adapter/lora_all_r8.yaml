@@ -1,0 +1,13 @@
+# A2: LoRA r8 on every Linear inside encoder/decoder blocks
+adapter_id: lora_all_r8
+lr: 1.0e-3
+adapter:
+  type: lora
+  rank: 8
+  alpha: 16
+  dropout: 0.0
+  targets:
+    - \.(attn|self_attn|src_attn)\.linear_(q|k|v|out)$
+    - \.feed_forward(_macaron)?\.w_[12]$
+    - \.cgmlp\.channel_proj(1\.0|2)$
+    - \.merge_proj$

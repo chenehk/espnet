@@ -1,0 +1,103 @@
+fleurs_lang	owsm_lang	fleurs_h	cv13_h	yodas_h	known_h	other_v3	b0_metric	b0
+af_za	afr	2.89	0.00	0.04	2.93	openslr	WER	89.83
+or_in	ori	3.43	0.00	0.00	3.43		WER	110.97
+is_is	isl	2.85	0.00	3.37	6.22		WER	103.29
+om_et	orm	6.66	0.00	0.00	6.66		WER	97.51
+lo_la	lao	7.35	0.07	0.01	7.43	babel	CER_nospace	44.31
+fil_ph	fil	7.71	0.00	0.00	7.71		WER	49.58
+ast_es	ast	7.54	0.45	0.00	7.99		WER	51.8
+mk_mk	mkd	6.81	0.20	1.35	8.36		WER	59.32
+kn_in	kan	8.28	0.00	0.14	8.42	openslr	WER	34.1
+te_in	tel	7.92	0.00	0.70	8.62	babel,openslr	WER	43.76
+tg_tj	tgk	8.60	0.00	0.03	8.63		WER	67.85
+wo_sn	wol	8.72	0.00	0.00	8.72		WER	88.32
+km_kh	khm	7.10	0.00	1.86	8.96	openslr	CER_nospace	66.63
+ps_af	pus	8.88	0.00	0.14	9.02	babel	WER	80.72
+pa_in	pan	6.36	1.95	0.74	9.05		WER	67.88
+he_il	heb	9.47	0.00	0.00	9.47		WER	102.07
+lb_lu	ltz	8.46	0.00	1.04	9.50		WER	92.63
+gu_in	guj	8.97	0.00	0.53	9.50	openslr	WER	44.06
+ms_my	mas	9.55	0.00	0.00	9.55		WER	36.53
+sn_zw	sna	9.98	0.00	0.00	9.98		WER	80.88
+bs_ba	bos	9.99	0.00	0.00	9.99		WER	70.62
+luo_ke	luo	10.12	0.00	0.00	10.12	babel	WER	66.55
+kea_cv	kea	10.51	0.00	0.00	10.51		WER	64.12
+az_az	aze	9.31	0.12	1.29	10.72		WER	80.37
+ny_mw	nya	10.87	0.00	0.00	10.87		WER	84.3
+nb_no	nob	10.91	0.00	0.00	10.91		WER	73.4
+jv_id	jav	11.19	0.00	0.00	11.19	babel,openslr	WER	42.27
+umb_ao	umb	11.30	0.00	0.00	11.30		WER	93.73
+ne_np	npi	11.32	0.00	0.00	11.32		WER	37.96
+am_et	amh	11.10	0.00	0.33	11.43	babel	WER	169.27
+my_mm	mya	12.14	0.00	0.00	12.14		CER_nospace	100.96
+ceb_ph	ceb	12.17	0.00	0.00	12.17	babel	WER	56.69
+sd_in	snd	12.28	0.00	0.01	12.29		WER	91.84
+lg_ug	lug	12.64	0.00	0.00	12.64		WER	58.33
+hy_am	hye	10.37	2.44	0.24	13.05		WER	88.35
+nso_za	nso	13.11	0.00	0.00	13.11		WER	81.28
+yo_ng	yor	10.03	3.27	0.00	13.30	openslr	WER	100.05
+xh_za	xho	13.34	0.00	0.00	13.34	openslr	WER	101.02
+as_in	asm	10.69	2.63	0.06	13.38	babel	WER	46.94
+sw_ke	swh	13.47	0.00	0.00	13.47		WER	35.75
+ml_in	mal	10.06	0.81	2.80	13.67	openslr	WER	51.59
+ig_ng	ibo	13.79	0.02	0.00	13.81	babel	WER	93.22
+ff_sn	ful	13.89	0.00	0.00	13.89		WER	72.11
+so_so	som	13.32	0.00	0.58	13.90		WER	97.38
+kk_kz	kaz	11.80	1.67	0.92	14.39	babel	WER	68.6
+kam_ke	kam	14.75	0.00	0.00	14.75		WER	90.83
+zu_za	zul	14.86	0.00	0.00	14.86	babel	WER	75.05
+oc_fr	oci	14.27	1.13	0.02	15.42		WER	73.61
+sr_rs	srp	10.66	3.38	2.09	16.13		WER	108.15
+hr_hr	hrv	11.78	0.00	5.14	16.92	voxpopuli	WER	64.97
+ga_ie	gle	12.12	4.98	0.00	17.10		WER	102.4
+ha_ng	hau	13.62	3.94	0.00	17.56		WER	81.66
+mi_nz	mri	18.18	0.00	0.00	18.18		WER	70.07
+ln_cd	lin	18.24	0.00	0.00	18.24		WER	56.71
+mt_mt	mlt	9.91	8.40	0.00	18.31		WER	105.98
+lv_lv	lav	6.53	13.36	0.70	20.59		WER	84.94
+mn_mn	mon	11.53	12.78	0.42	24.73	babel	WER	93.31
+sl_si	slv	7.76	10.40	9.45	27.61	voxpopuli	WER	69.32
+da_dk	dan	7.50	10.42	13.02	30.94		WER	93.0
+bg_bg	bul	9.50	12.50	9.10	31.10		WER	77.72
+mr_in	mar	11.95	18.67	1.08	31.70	openslr	WER	38.1
+sk_sk	slk	5.87	20.73	6.55	33.15	voxpopuli	WER	63.21
+ka_ge	kat	5.07	28.04	1.02	34.13	babel	WER	82.09
+lt_lt	lit	9.75	21.30	5.03	36.08	voxpopuli,babel	WER	84.8
+gl_es	glg	6.68	33.15	4.01	43.84	openslr	WER	38.27
+ky_kg	kir	9.33	37.96	0.00	47.29		WER	60.91
+et_ee	est	7.30	40.91	6.93	55.14	voxpopuli	WER	61.82
+ur_pk	urd	7.03	45.19	3.13	55.35		WER	73.3
+el_gr	ell	10.04	17.94	42.55	70.53		WER	83.94
+bn_in	ben	10.73	52.54	9.20	72.47	babel,openslr	WER	27.76
+ro_ro	ron	10.12	17.70	62.09	89.91	voxpopuli	WER	61.67
+uz_uz	uzb	10.08	99.04	2.76	111.88		WER	78.5
+ckb_iq	ckb	10.46	110.69	0.00	121.15		WER	72.07
+sv_se	swe	8.36	43.65	76.19	128.20		WER	68.38
+yue_hant_hk	yue	7.26	129.13	0.00	136.39	babel	CER_nospace	62.15
+cy_gb	cym	12.17	120.61	4.19	136.97		WER	61.89
+cs_cz	ces	8.44	72.66	69.72	150.82	voxpopuli	WER	57.67
+fi_fi	fin	8.81	10.67	137.86	157.34	voxpopuli	WER	60.31
+hu_hu	hun	9.29	45.83	114.44	169.56	voxpopuli	WER	68.36
+ar_eg	ara	6.05	88.79	89.22	184.06		WER	117.96
+ta_in	tam	8.68	228.96	9.97	247.61	babel,openslr	WER	32.08
+hi_in	hin	6.66	13.13	261.79	281.58		WER	26.85
+fa_ir	fas	12.07	354.59	29.70	396.36		WER	39.9
+cmn_hans_cn	zho	9.73	300.41	176.68	486.82		CER_nospace	21.41
+uk_ua	ukr	9.03	84.49	433.88	527.40		WER	40.35
+th_th	tha	8.49	166.84	363.64	538.98		CER_nospace	20.31
+pl_pl	pol	9.18	158.86	465.45	633.49	mls,voxpopuli	WER	49.65
+nl_nl	nld	7.66	104.64	1193.65	1305.95	mls,voxpopuli	WER	33.09
+be_by	bel	9.52	1340.62	0.15	1350.29		WER	31.35
+ja_jp	jpn	7.42	72.75	1934.11	2014.28		CER_nospace	13.58
+ca_es	cat	7.42	2013.53	36.50	2057.45	openslr	WER	19.74
+tr_tr	tur	8.30	94.01	2322.89	2425.20	babel	WER	26.87
+id_id	ind	9.09	27.74	3270.97	3307.80		WER	22.76
+vi_vn	vie	9.08	5.21	4644.16	4658.45	babel	WER	23.23
+it_it	ita	9.00	342.01	5553.86	5904.87	mls,voxpopuli	WER	13.1
+de_de	deu	9.00	1256.57	7129.52	8395.09	mls,voxpopuli	WER	17.36
+fr_fr	fra	10.32	940.84	8560.75	9511.91	mls,voxpopuli	WER	23.6
+ko_kr	kor	7.93	0.73	10890.04	10898.70		WER	28.4
+pt_br	por	10.18	150.89	10815.08	10976.15	mls	WER	13.83
+ru_ru	rus	8.05	212.59	15692.39	15913.03		WER	21.54
+es_419	spa	8.81	481.94	17344.90	17835.65	mls,voxpopuli,openslr	WER	9.44
+en_us	eng	7.49	2428.00	74566.42	77001.91	mls,voxpopuli	WER	12.63

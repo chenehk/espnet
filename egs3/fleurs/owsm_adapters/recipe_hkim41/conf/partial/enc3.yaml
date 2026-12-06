@@ -1,0 +1,5 @@
+# F2-enc3: top-3 encoder blocks (of 6). Regexes are searched in names from
+# `python ../local/list_params.py`; everything they do not match is frozen.
+partial_id: enc3
+trainable:
+  - ^encoder\.encoders\.[345]\.

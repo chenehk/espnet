@@ -1,0 +1,5 @@
+# F2-dec2: top-2 decoder blocks (of 6); embedding/output layer frozen. Regexes are searched in names from
+# `python ../local/list_params.py`; everything they do not match is frozen.
+partial_id: dec2
+trainable:
+  - ^decoder\.decoders\.[45]\.

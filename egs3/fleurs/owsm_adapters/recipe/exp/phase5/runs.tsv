@@ -1,0 +1,96 @@
+lang	family	method	label	params	train_min	fleurs_wer	fleurs_sub	fleurs_del	fleurs_ins	fleurs_runaway	fleurs_n_utt	cv_wer	cv_sub	cv_del	cv_ins	cv_runaway	cv_n_utt
+ar_eg	B0	pretrained	Pretrained	0		117.96	69.37	4.78	43.80	16.82	428						
+ar_eg	F1	fullft	Full fine-tuning	101920292	20.0	43.00	34.32	3.84	4.84	0.00	428						
+ar_eg	F2	partial_enc2	Encoder top-2 blocks	8381952	17.9	55.40	43.58	4.66	7.15	1.64	428						
+ar_eg	F2	partial_enc3	Encoder top-3 blocks	12572928	18.6	49.74	40.15	4.32	5.27	0.70	428						
+ar_eg	F2	partial_dec	Decoder (all)	52651858	12.2	59.58	47.59	4.13	7.87	0.00	428						
+ar_eg	F2	partial_dec2	Decoder top-2 blocks	4733184	10.1	64.64	52.15	3.88	8.60	1.17	428						
+ar_eg	F2	partial_xattn	Decoder cross-attention	3548160	11.3	65.81	54.38	4.13	7.31	0.23	428						
+ar_eg	F2	partial_head	Output layer + CTC head	38501540	10.5	60.52	49.51	4.21	6.80	0.47	428						
+ar_eg	A1	adapter_houlsby_enc_b64	Houlsby enc b64	297600	19.4	47.86	39.29	4.10	4.47	0.23	428						
+ar_eg	A1	adapter_houlsby_dec_b64	Houlsby dec b64	297600	11.1	66.86	54.85	4.10	7.90	0.00	428						
+ar_eg	A1	adapter_houlsby_ffn_b32	Houlsby enc+dec b32	299904	21.4	51.04	41.37	4.47	5.20	0.23	428						
+ar_eg	A1	adapter_houlsby_ffn_b64	Houlsby enc+dec b64	595200	21.0	47.59	38.92	4.01	4.66	0.00	428						
+ar_eg	A1	adapter_houlsby_ffn_b128	Houlsby enc+dec b128	1185792	19.6	45.33	36.32	4.42	4.59	0.00	428						
+ar_eg	A2	adapter_lora_qv_r4	LoRA q,v r4	110592	21.0	65.45	54.47	3.86	7.11	0.00	428						
+ar_eg	A2	adapter_lora_qv_r8	LoRA q,v r8	221184	21.2	61.95	50.61	4.30	7.04	0.00	428						
+ar_eg	A2	adapter_lora_qv_r16	LoRA q,v r16	442368	21.1	57.70	47.29	4.15	6.26	0.00	428						
+ar_eg	A2	adapter_lora_all_r8	LoRA all r8	1198080	25.8	44.30	35.85	4.08	4.37	0.00	428						
+ar_eg	A3	shared_houlsby_ffn_b64	Shared Houlsby enc+dec b64	595200	118.9	57.79	47.44	4.58	5.77	0.00	428						
+ar_eg	A3	shared_lora_qv_r8	Shared LoRA q,v r8	221184	130.6	68.24	56.74	4.69	6.81	0.00	428						
+mt_mt	B0	pretrained	Pretrained	0		105.98	73.40	5.41	27.17	2.92	926						
+mt_mt	F1	fullft	Full fine-tuning	101920292	26.6	35.99	27.67	3.83	4.48	0.11	926						
+mt_mt	F2	partial_enc2	Encoder top-2 blocks	8381952	17.5	52.68	39.18	4.77	8.72	0.54	926						
+mt_mt	F2	partial_enc3	Encoder top-3 blocks	12572928	25.5	44.19	34.95	4.21	5.02	0.22	926						
+mt_mt	F2	partial_dec	Decoder (all)	52651858	16.2	52.92	40.52	3.84	8.56	0.22	926						
+mt_mt	F2	partial_dec2	Decoder top-2 blocks	4733184	13.5	63.83	48.20	4.95	10.69	0.65	926						
+mt_mt	F2	partial_xattn	Decoder cross-attention	3548160	15.1	68.32	51.81	5.04	11.46	0.76	926						
+mt_mt	F2	partial_head	Output layer + CTC head	38501540	16.5	71.45	45.19	4.62	21.63	1.73	926						
+mt_mt	A1	adapter_houlsby_enc_b64	Houlsby enc b64	297600	30.3	45.44	35.89	4.42	5.13	0.22	926						
+mt_mt	A1	adapter_houlsby_dec_b64	Houlsby dec b64	297600	16.2	61.27	48.05	4.78	8.44	0.22	926						
+mt_mt	A1	adapter_houlsby_ffn_b32	Houlsby enc+dec b32	299904	26.6	44.34	35.06	4.26	5.02	0.22	926						
+mt_mt	A1	adapter_houlsby_ffn_b64	Houlsby enc+dec b64	595200	26.5	40.04	31.56	4.19	4.30	0.11	926						
+mt_mt	A1	adapter_houlsby_ffn_b128	Houlsby enc+dec b128	1185792	19.3	38.86	30.30	3.94	4.63	0.11	926						
+mt_mt	A2	adapter_lora_qv_r4	LoRA q,v r4	110592	28.7	60.07	48.31	5.19	6.58	0.11	926						
+mt_mt	A2	adapter_lora_qv_r8	LoRA q,v r8	221184	28.9	55.78	44.57	5.16	6.05	0.00	926						
+mt_mt	A2	adapter_lora_qv_r16	LoRA q,v r16	442368	28.9	52.28	41.06	4.80	6.43	0.22	926						
+mt_mt	A2	adapter_lora_all_r8	LoRA all r8	1198080	35.1	37.50	29.94	3.99	3.57	0.00	926						
+mt_mt	A3	shared_houlsby_ffn_b64	Shared Houlsby enc+dec b64	595200	118.9	49.67	39.52	4.72	5.43	0.00	926						
+mt_mt	A3	shared_lora_qv_r8	Shared LoRA q,v r8	221184	130.6	67.27	53.53	5.99	7.76	0.22	926						
+ga_ie	B0	pretrained	Pretrained	0		102.40	78.59	5.29	18.52	2.26	842	101.22	76.74	11.17	13.30	0.82	1349
+ga_ie	F1	fullft	Full fine-tuning	101920292	41.9	63.84	50.92	5.31	7.61	0.24	842	68.45	51.47	10.96	6.02	0.30	1349
+ga_ie	F2	partial_enc2	Encoder top-2 blocks	8381952	23.9	74.43	60.01	5.38	9.04	0.24	842	76.85	60.18	11.29	5.38	0.22	1349
+ga_ie	F2	partial_enc3	Encoder top-3 blocks	12572928	24.9	71.08	58.35	4.96	7.77	0.24	842	72.90	57.99	10.15	4.76	0.15	1349
+ga_ie	F2	partial_dec	Decoder (all)	52651858	16.1	75.00	59.16	6.23	9.61	0.48	842	78.83	60.53	11.05	7.25	0.37	1349
+ga_ie	F2	partial_dec2	Decoder top-2 blocks	4733184	18.3	81.02	63.68	6.31	11.04	0.24	842	84.27	64.51	11.71	8.05	0.15	1349
+ga_ie	F2	partial_xattn	Decoder cross-attention	3548160	14.7	83.10	66.84	5.28	10.97	0.48	842	87.24	67.78	10.93	8.53	0.30	1349
+ga_ie	F2	partial_head	Output layer + CTC head	38501540	13.6	81.73	63.27	6.14	12.33	0.59	842	89.09	62.47	10.29	16.34	1.11	1349
+ga_ie	A1	adapter_houlsby_enc_b64	Houlsby enc b64	297600	18.9	72.33	59.40	5.03	7.90	0.12	842	71.06	57.91	8.69	4.45	0.07	1349
+ga_ie	A1	adapter_houlsby_dec_b64	Houlsby dec b64	297600	21.0	82.36	64.03	6.44	11.89	0.59	842	83.16	65.25	10.89	7.03	0.22	1349
+ga_ie	A1	adapter_houlsby_ffn_b32	Houlsby enc+dec b32	299904	26.2	70.83	56.98	5.19	8.66	0.12	842	68.26	54.57	9.51	4.17	0.07	1349
+ga_ie	A1	adapter_houlsby_ffn_b64	Houlsby enc+dec b64	595200	18.8	68.73	54.29	5.82	8.63	0.48	842	66.22	52.54	8.81	4.87	0.15	1349
+ga_ie	A1	adapter_houlsby_ffn_b128	Houlsby enc+dec b128	1185792	18.9	66.46	52.80	5.08	8.58	0.24	842	63.15	50.20	8.66	4.29	0.07	1349
+ga_ie	A2	adapter_lora_qv_r4	LoRA q,v r4	110592	28.4	84.01	67.16	5.42	11.43	0.48	842	81.52	63.97	12.70	4.86	0.15	1349
+ga_ie	A2	adapter_lora_qv_r8	LoRA q,v r8	221184	28.5	81.19	63.88	5.52	11.78	0.95	842	77.80	60.95	12.66	4.19	0.00	1349
+ga_ie	A2	adapter_lora_qv_r16	LoRA q,v r16	442368	28.3	77.57	61.31	5.51	10.75	0.36	842	74.63	59.03	11.20	4.40	0.07	1349
+ga_ie	A2	adapter_lora_all_r8	LoRA all r8	1198080	34.6	65.67	52.95	5.46	7.27	0.24	842	65.32	51.12	10.83	3.37	0.00	1349
+ga_ie	A3	shared_houlsby_ffn_b64	Shared Houlsby enc+dec b64	595200	118.9	74.92	60.04	6.16	8.72	0.24	842	77.65	59.78	11.87	6.00	0.15	1349
+ga_ie	A3	shared_lora_qv_r8	Shared LoRA q,v r8	221184	130.6	84.73	68.33	6.67	9.73	0.48	842	92.46	67.32	15.42	9.72	0.82	1349
+mn_mn	B0	pretrained	Pretrained	0		93.31	78.41	3.90	11.00	0.00	949	96.49	79.71	5.08	11.62	0.20	489
+mn_mn	F1	fullft	Full fine-tuning	101920292	45.1	46.93	38.13	3.99	4.81	0.00	949	69.50	54.79	4.37	10.25	0.20	489
+mn_mn	F2	partial_enc2	Encoder top-2 blocks	8381952	25.4	61.98	51.47	4.53	5.98	0.00	949	80.75	64.89	4.71	7.79	0.41	489
+mn_mn	F2	partial_enc3	Encoder top-3 blocks	12572928	19.0	57.11	47.00	4.25	5.87	0.11	949	72.55	60.50	4.57	7.42	0.00	489
+mn_mn	F2	partial_dec	Decoder (all)	52651858	16.9	67.62	53.38	4.53	9.72	0.21	949	86.38	68.12	5.00	13.21	0.41	489
+mn_mn	F2	partial_dec2	Decoder top-2 blocks	4733184	14.0	70.60	58.55	4.07	7.97	0.00	949	84.53	69.80	5.25	9.45	0.20	489
+mn_mn	F2	partial_xattn	Decoder cross-attention	3548160	15.7	75.62	61.71	4.29	9.62	0.11	949	93.70	72.41	5.57	15.67	0.41	489
+mn_mn	F2	partial_head	Output layer + CTC head	38501540	14.5	71.67	57.07	3.56	11.05	0.11	949	84.29	68.90	4.22	11.13	0.00	489
+mn_mn	A1	adapter_houlsby_enc_b64	Houlsby enc b64	297600	20.6	55.91	46.31	4.32	5.28	0.11	949	70.52	58.64	4.13	7.69	0.41	489
+mn_mn	A1	adapter_houlsby_dec_b64	Houlsby dec b64	297600	22.1	73.54	59.91	4.71	8.92	0.11	949	86.29	72.00	6.20	8.01	0.00	489
+mn_mn	A1	adapter_houlsby_ffn_b32	Houlsby enc+dec b32	299904	28.4	57.27	45.87	4.58	6.82	0.11	949	73.77	60.55	4.44	8.74	0.20	489
+mn_mn	A1	adapter_houlsby_ffn_b64	Houlsby enc+dec b64	595200	27.8	53.98	42.70	4.29	6.99	0.32	949	73.13	56.98	5.30	10.82	0.82	489
+mn_mn	A1	adapter_houlsby_ffn_b128	Houlsby enc+dec b128	1185792	20.4	48.40	39.49	4.27	4.65	0.00	949	65.40	54.08	5.27	6.01	0.00	489
+mn_mn	A2	adapter_lora_qv_r4	LoRA q,v r4	110592	30.2	73.47	61.00	4.35	8.11	0.00	949	90.04	71.73	4.83	13.43	0.20	489
+mn_mn	A2	adapter_lora_qv_r8	LoRA q,v r8	221184	30.4	69.36	57.22	4.35	7.80	0.11	949	88.31	68.80	5.88	13.55	0.82	489
+mn_mn	A2	adapter_lora_qv_r16	LoRA q,v r16	442368	30.2	66.22	53.24	4.90	8.08	0.42	949	83.67	65.45	5.40	12.48	0.20	489
+mn_mn	A2	adapter_lora_all_r8	LoRA all r8	1198080	36.8	48.62	39.92	4.27	4.43	0.00	949	67.13	54.66	5.35	6.93	0.20	489
+mn_mn	A3	shared_houlsby_ffn_b64	Shared Houlsby enc+dec b64	595200	118.9	61.40	50.47	4.66	6.28	0.00	949	77.40	63.92	4.47	8.91	0.00	489
+mn_mn	A3	shared_lora_qv_r8	Shared LoRA q,v r8	221184	130.6	79.04	63.85	4.49	10.70	0.53	949	90.00	72.63	5.42	10.67	0.20	489
+da_dk	B0	pretrained	Pretrained	0		93.00	71.32	5.42	16.26	0.32	930	91.75	71.64	8.54	11.57	0.52	955
+da_dk	F1	fullft	Full fine-tuning	101920292	23.1	52.13	39.36	4.85	7.92	0.00	930	59.60	45.91	6.31	7.38	0.00	955
+da_dk	F2	partial_enc2	Encoder top-2 blocks	8381952	20.9	66.07	50.93	6.15	8.99	0.22	930	73.46	56.11	7.59	9.76	0.21	955
+da_dk	F2	partial_enc3	Encoder top-3 blocks	12572928	15.6	58.48	45.61	5.67	7.20	0.00	930	69.24	51.27	6.77	11.21	0.21	955
+da_dk	F2	partial_dec	Decoder (all)	52651858	14.1	70.34	50.97	4.41	14.95	0.54	930	78.55	58.38	6.38	13.80	1.05	955
+da_dk	F2	partial_dec2	Decoder top-2 blocks	4733184	11.6	75.18	56.85	5.17	13.16	0.11	930	88.73	62.57	6.86	19.30	0.94	955
+da_dk	F2	partial_xattn	Decoder cross-attention	3548160	13.4	77.45	59.18	5.52	12.74	0.11	930	88.29	63.75	7.56	16.97	0.84	955
+da_dk	F2	partial_head	Output layer + CTC head	38501540	17.8	77.70	53.87	6.08	17.74	0.65	930	86.95	58.99	6.83	21.12	1.15	955
+da_dk	A1	adapter_houlsby_enc_b64	Houlsby enc b64	297600	17.5	60.14	45.81	4.83	9.50	0.00	930	66.78	48.97	5.73	12.09	0.31	955
+da_dk	A1	adapter_houlsby_dec_b64	Houlsby dec b64	297600	20.2	74.66	56.77	5.68	12.20	0.00	930	80.53	61.63	9.06	9.84	0.52	955
+da_dk	A1	adapter_houlsby_ffn_b32	Houlsby enc+dec b32	299904	26.6	59.50	44.70	5.20	9.60	0.00	930	63.76	48.46	8.10	7.21	0.21	955
+da_dk	A1	adapter_houlsby_ffn_b64	Houlsby enc+dec b64	595200	25.0	55.42	41.71	5.03	8.69	0.00	930	60.95	46.87	6.59	7.50	0.10	955
+da_dk	A1	adapter_houlsby_ffn_b128	Houlsby enc+dec b128	1185792	22.8	52.91	39.72	4.41	8.78	0.00	930	58.97	45.42	6.27	7.28	0.21	955
+da_dk	A2	adapter_lora_qv_r4	LoRA q,v r4	110592	24.8	73.53	56.24	5.09	12.20	0.11	930	74.46	58.41	7.74	8.30	0.00	955
+da_dk	A2	adapter_lora_qv_r8	LoRA q,v r8	221184	24.8	70.12	53.01	5.48	11.63	0.32	930	72.54	55.15	7.55	9.84	0.10	955
+da_dk	A2	adapter_lora_qv_r16	LoRA q,v r16	442368	24.6	68.43	51.29	5.03	12.11	0.43	930	72.75	55.93	7.04	9.77	0.21	955
+da_dk	A2	adapter_lora_all_r8	LoRA all r8	1198080	30.3	54.72	41.40	5.21	8.11	0.00	930	59.94	46.05	6.09	7.80	0.10	955
+da_dk	A3	shared_houlsby_ffn_b64	Shared Houlsby enc+dec b64	595200	118.9	69.43	50.74	5.34	13.34	0.54	930	82.05	56.71	8.59	16.75	0.73	955
+da_dk	A3	shared_lora_qv_r8	Shared LoRA q,v r8	221184	130.6	82.17	63.79	5.29	13.08	0.32	930	81.37	63.26	9.16	8.95	0.10	955

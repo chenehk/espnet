@@ -1,0 +1,87 @@
+##########################################################
+#   Decode the FLEURS test set with the pretrained OWSM   #
+##########################################################
+# Quick usage:
+#   python run.py --stages infer \
+#       --training_config conf/training.yaml --inference_config conf/inference.yaml
+#
+# Outputs `${inference_dir}/test/{hyp,ref,hyp_norm,ref_norm}.scp`, one
+# `<utt_id> <text>` line per utterance. conf/inference_pretrained.yaml is the
+# same as conf/inference.yaml except that `checkpoint` is empty, so the
+# original OWSM weights are decoded (outputs: `${exp_dir}/inference_pretrained/`).
+
+##########################################################
+#                    PATHS AND INPUTS                    #
+##########################################################
+recipe_dir: .
+# `run.py` copies `exp_tag`/`exp_dir` from the training config; `${self_name:}`
+# is the stem of this file, so outputs go to `${exp_dir}/inference/`.
+exp_tag:
+exp_dir: ${recipe_dir}/exp/${exp_tag}
+data_dir: ${recipe_dir}/data
+inference_dir: ${exp_dir}/${self_name:}
+dataset_dir:
+
+# Keep these in step with conf/training.yaml.
+fleurs_lang: en_us
+owsm_lang: eng
+lang_sym: "<${owsm_lang}>"
+task_sym: "<asr>"
+pretrained_model_tag: espnet/owsm_v4_base_102M
+
+# Checkpoint from the `train` stage: `last.ckpt` is the final step, and
+# `epoch*_step*_valid.acc.ckpt` the best by validation accuracy. Leave empty to
+# decode with the pretrained weights.
+checkpoint:
+
+##########################################################
+#                    DATASET DEFINITION                  #
+##########################################################
+dataset:
+  _target_: espnet3.components.data.data_organizer.DataOrganizer
+  _recursive_: false
+  recipe_dir: ${recipe_dir}
+  test:
+    - name: test
+      data_src_args:
+        split: test
+        lang: ${fleurs_lang}
+        lang_sym: ${lang_sym}
+        task_sym: ${task_sym}
+        corpus_dir: ${dataset_dir}
+  # No preprocessor: samples keep their raw text so `ref` is a string and
+  # `Speech2Text` pads the audio itself.
+  preprocessor:
+
+##########################################################
+#                  PARALLELIZATION SETTING               #
+##########################################################
+parallel:
+  env: local
+  n_workers: 1
+
+##########################################################
+#                    MODEL AND OUTPUT                    #
+##########################################################
+model:
+  _target_: src.inference.load_speech2text
+  model_tag: ${pretrained_model_tag}
+  checkpoint: ${checkpoint}
+  lang_sym: ${lang_sym}
+  task_sym: ${task_sym}
+  beam_size: 1
+
+input_key: speech
+output_keys:
+  - hyp
+  - ref
+  - hyp_norm
+  - ref_norm
+# OWSM's Speech2Text decodes one utterance per call.
+batch_size:
+output_fn: src.inference.build_output
+
+provider:
+  _target_: espnet3.systems.base.inference_provider.InferenceProvider
+runner:
+  _target_: espnet3.systems.base.inference_runner.InferenceRunner

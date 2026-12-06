@@ -1,0 +1,11 @@
+# A1 example: Houlsby adapter (bottleneck 64) after the second feed-forward of every
+# encoder and decoder block. Targets are regexes over module names
+# (`python ../local/list_params.py --modules`); anchor them with $.
+adapter_id: houlsby_ffn_b64
+lr: 1.0e-3
+adapter:
+  type: houlsby
+  bottleneck: 64
+  targets:
+    - ^encoder\.encoders\.\d+\.feed_forward$
+    - ^decoder\.decoders\.\d+\.feed_forward$

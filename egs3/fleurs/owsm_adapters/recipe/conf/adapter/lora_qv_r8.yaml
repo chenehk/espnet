@@ -1,0 +1,11 @@
+# A2 example: LoRA rank 8 on the q and v projections of every attention layer
+# (encoder self-attention, decoder self- and cross-attention).
+adapter_id: lora_qv_r8
+lr: 1.0e-3
+adapter:
+  type: lora
+  rank: 8
+  alpha: 16
+  dropout: 0.0
+  targets:
+    - \.(attn|self_attn|src_attn)\.linear_[qv]$
