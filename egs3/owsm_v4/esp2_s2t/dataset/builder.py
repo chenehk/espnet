@@ -8,7 +8,9 @@ failures -- is the same for all of them and lives here.
 
 from __future__ import annotations
 
+import json
 import shutil
+from collections import OrderedDict
 from pathlib import Path
 from typing import Iterable, Iterator
 
@@ -18,6 +20,59 @@ from egs3.owsm_v4.esp2_s2t.dataset.utils import (
     sub_dataset_config,
 )
 from espnet3.components.data.dataset_builder import DatasetBuilder
+
+#: How far a span may run past the end of its file and still be kept: the
+#: read just comes back that much short. Covers FLEURS files truncated on
+#: disk by 0.064 s.
+SHORT_READ_TOLERANCE = 0.1
+
+
+class AudioLengths:
+    """File lengths by path, read from headers once per file.
+
+    Rows of one recording are consecutive in every builder, so remembering
+    only the last few files is enough.
+    """
+
+    def __init__(self, size: int = 64) -> None:
+        self.size = size
+        self.cache: OrderedDict[str, tuple[int, int]] = OrderedDict()
+
+    def frames_and_rate(self, path: str) -> tuple[int, int]:
+        if path in self.cache:
+            self.cache.move_to_end(path)
+            return self.cache[path]
+        import soundfile as sf
+
+        info = sf.info(path)
+        self.cache[path] = (int(info.frames), int(info.samplerate))
+        if len(self.cache) > self.size:
+            self.cache.popitem(last=False)
+        return self.cache[path]
+
+    def span_error(self, path: str, start: float, end: float) -> str | None:
+        """Why ``dataset.read_span`` would fail or read short, else ``None``.
+
+        Uses ``read_span``'s own arithmetic: a start past the end makes its
+        seek raise, an end past the end makes it return short audio silently.
+        """
+        try:
+            frames, rate = self.frames_and_rate(path)
+        except (RuntimeError, OSError) as exc:
+            return f"unreadable audio: {exc}"
+        seek = int(round(start * rate))
+        missing = seek + int(round((end - start) * rate)) - frames
+        if seek > frames:
+            return (
+                f"span starts {(seek - frames) / rate:.3f} s past the end of "
+                f"the {frames / rate:.3f} s file"
+            )
+        if missing > SHORT_READ_TOLERANCE * rate:
+            return (
+                f"span ends {missing / rate:.3f} s past the end of "
+                f"the {frames / rate:.3f} s file"
+            )
+        return None
 
 
 class OWSMBuilder(DatasetBuilder):
@@ -147,6 +202,10 @@ class OWSMBuilder(DatasetBuilder):
             return False
         return True
 
+    #: Drop rows whose span runs past the end of their audio file. Costs one
+    #: header read per distinct file.
+    CHECK_SPANS: bool = True
+
     #: Where to get this corpus, for a builder that cannot fetch it itself.
     #: Shown in the error, so the message says what to do rather than only
     #: what failed. A builder that overrides ``prepare_source`` ignores it.
@@ -207,11 +266,25 @@ class OWSMBuilder(DatasetBuilder):
                 `split` and `failures_path` are bound as defaults because the
                 generator is consumed after the loop has moved on.
                 """
+                lengths = AudioLengths()
                 with failures_path.open("w", encoding="utf-8") as failures:
                     for row in self.iter_rows(
                         source_root, split, failures=failures, **row_options
                     ):
-                        yield check_cache_row(row)
+                        row = check_cache_row(row)
+                        if self.CHECK_SPANS:
+                            error = lengths.span_error(
+                                row["wav_path"], row["start_time"], row["end_time"]
+                            )
+                            if error is not None:
+                                failures.write(
+                                    json.dumps(
+                                        {"utt_id": row["utt_id"], "error": error}
+                                    )
+                                    + "\n"
+                                )
+                                continue
+                        yield row
 
             # from_generator fingerprints the generator and its defaults, not
             # the corpus, so a rebuild after the source changes returns the

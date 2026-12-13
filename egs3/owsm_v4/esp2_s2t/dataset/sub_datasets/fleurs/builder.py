@@ -15,8 +15,13 @@ import os
 from pathlib import Path
 from typing import Iterable, Iterator
 
-from egs3.owsm_v4.esp2_s2t.dataset.builder import OWSMBuilder
+from egs3.owsm_v4.esp2_s2t.dataset.builder import (
+    SHORT_READ_TOLERANCE,
+    AudioLengths,
+    OWSMBuilder,
+)
 from egs3.owsm_v4.esp2_s2t.dataset.utils import (
+    SPEECH_MAX_LEN,
     Utterance,
     generate_long_utterances,
     sub_dataset_config,
@@ -57,6 +62,28 @@ def rehang(path: str, source_root: Path) -> str:
     return str(source_root) + path[index:]
 
 
+def clip_end(
+    lengths: AudioLengths, path: str, num_samples: int
+) -> tuple[str | None, float]:
+    """Return ``(error, end_time)`` for a whole-clip span of ``path``."""
+    try:
+        frames, rate = lengths.frames_and_rate(path)
+    except (RuntimeError, OSError) as exc:
+        return f"unreadable audio: {exc}", 0.0
+    if rate != SAMPLES_PER_SECOND:
+        return f"sample rate {rate}, expected {SAMPLES_PER_SECOND}", 0.0
+    seconds = frames / rate
+    manifest = num_samples / SAMPLES_PER_SECOND
+    if manifest - seconds > SHORT_READ_TOLERANCE:
+        return (
+            f"audio shorter than manifest ({seconds:.3f} s vs {manifest:.3f} s)",
+            seconds,
+        )
+    if seconds > SPEECH_MAX_LEN:
+        return f"clip is {seconds:.3f} s, over {SPEECH_MAX_LEN} s", seconds
+    return None, seconds
+
+
 class FLEURSBuilder(OWSMBuilder):
     """Build FLEURS split caches from the HuggingFace cache."""
 
@@ -70,8 +97,8 @@ class FLEURSBuilder(OWSMBuilder):
     def load_split(self, source_root: Path, split: str):
         """Return the cached split, with the audio column left undecoded.
 
-        Decoding would need a codec package and read every clip; the manifest
-        already carries ``num_samples``.
+        Decoding would need a codec package and read every clip; clip lengths
+        come from the WAV headers instead.
         """
         import datasets
 
@@ -90,8 +117,15 @@ class FLEURSBuilder(OWSMBuilder):
         limit: int | None = None,
         **_options,
     ) -> Iterator[dict]:
-        """Yield cache rows for ``split``, one clip at a time."""
+        """Yield cache rows for ``split``, one clip at a time.
+
+        A clip ends where its WAV ends, not at the manifest's ``num_samples``:
+        the release halves that count for some clips (658 of 1,494 in af_za)
+        while the transcript covers the whole file. A WAV shorter than the
+        manifest is dropped; in af_za most such clips lack their transcript.
+        """
         table = self.load_split(source_root, split)
+        lengths = AudioLengths()
         names = table.features["lang_id"].names
         count = 0
 
@@ -110,6 +144,8 @@ class FLEURSBuilder(OWSMBuilder):
                 error = f"unknown language {names[row['lang_id']]}"
             elif not Path(path).is_file():
                 error = f"no audio at {path}"
+            else:
+                error, end_time = clip_end(lengths, path, row["num_samples"])
 
             if error is not None:
                 if failures is not None:
@@ -123,7 +159,7 @@ class FLEURSBuilder(OWSMBuilder):
                 wav_id=utt_id,
                 wav_path=path,
                 start_time=0.0,
-                end_time=row["num_samples"] / SAMPLES_PER_SECOND,
+                end_time=end_time,
                 lang=f"<{lang}>",
                 task=f"<{TASK}>",
                 text=text,
