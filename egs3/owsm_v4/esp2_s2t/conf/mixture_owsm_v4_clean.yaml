@@ -92,51 +92,67 @@ dataset:
         recipe_dir: ${recipe_dir}
         cache: ${cache}
   valid:
+  # Every fiftieth row of each dev split, about 20,000 utterances in all.
+  # The nine dev splits are 1,008,478 together, which is a tenth of a training
+  # epoch spent on validation on each of seventy epochs. limit_train_batches'
+  # sibling limit_val_batches cannot do this job: the valid loader does not
+  # shuffle, so a prefix of these nine is AISHELL-1 and a bit, and valid/loss
+  # chooses the checkpoints that get averaged. One stride for all nine keeps
+  # the proportions of the full dev set.
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.aishell_1
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.ami
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.commonvoice
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.covost2
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.fleurs
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.librispeech
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.mls
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.vctk
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
     - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.voxpopuli
       data_src_args:
         split: dev
         recipe_dir: ${recipe_dir}
         cache: ${cache}
+        stride: 50
 
 # S2TPreprocessor turns the cached strings into token ids and pads speech to a
 # fixed 30 s window. text_prev_apply_prob and time_apply_prob are the

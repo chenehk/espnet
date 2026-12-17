@@ -5,6 +5,13 @@ Ported from ``egs2/owsm_v2/s2t1/local/prepare_multilingual_librispeech.py``.
 back by recording so ``generate_long_utterances`` packs consecutive ones into
 30 s spans, which is why OWSM needs the long audio rather than MLS's own
 per-utterance files.
+
+**A recording is a URL, not an mp3 basename.** Two LibriVox projects can read
+the same chapter and ship it under the same file name, so 248 stems in English
+train are claimed by two recordings each. Keying on the basename merges them:
+one recording's audio ends up under both names and the spans cut for the other
+read speech that is not theirs. :func:`colliding_stems` is where that is
+resolved, once per split, and both the audio and the spans key through it.
 """
 
 from __future__ import annotations
@@ -12,6 +19,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Iterator
 
@@ -35,18 +44,61 @@ LONG_AUDIO_RATE = int(_BUILDER["long_audio_rate"])
 AUDIO_KEY = str(_BUILDER["audio_key"])
 
 
-def recording_key(url: str, how: str = AUDIO_KEY) -> str:
+#: Stems that more than one LibriVox project claims, per ``<corpus>/<split>``.
+#: The set is derived from ``segments.txt`` rather than listed, but it is
+#: asserted, because a derived rule that silently changes shape between
+#: releases is worse than a list that fails. Counted on MLS v1 (2020); a
+#: release that disagrees should be looked at, not accommodated.
+EXPECTED_COLLIDING_STEMS = {"mls_english/train": 248}
+
+
+@lru_cache(maxsize=None)
+def colliding_stems(split_dir: Path) -> dict:
+    """``{stem: [url, ...]}`` for every stem claimed by more than one URL.
+
+    Cached on the split directory so that the audio and the spans cannot key
+    through two different sets: deriving this twice over slightly different
+    scopes is the defect being repaired, not a style preference. The returned
+    mapping is shared; callers read it.
+    """
+    urls: dict = defaultdict(set)
+    for _utt_id, url, _start, _end in read_segments(split_dir / "segments.txt"):
+        urls[url.rsplit("/", 1)[-1].removesuffix(".mp3")].add(url)
+    found = {stem: sorted(seen) for stem, seen in urls.items() if len(seen) > 1}
+
+    label = f"{split_dir.parent.name}/{split_dir.name}"
+    expected = EXPECTED_COLLIDING_STEMS.get(label, 0)
+    if len(found) != expected:
+        raise RuntimeError(
+            f"{label}: {len(found)} stems are claimed by more than one "
+            f"recording, expected {expected}. This release differs from the "
+            "one the recipe was built against; check what changed before "
+            "updating EXPECTED_COLLIDING_STEMS."
+        )
+    return found
+
+
+def recording_key(url: str, how: str = AUDIO_KEY, colliding: dict | None = None) -> str:
     """Return the name a recording's audio is stored and keyed under.
 
     Args:
         url: The LibriVox mp3 URL from ``segments.txt``.
         how: ``stem`` for the mp3 basename, as upstream and the dump use, or
             ``url`` for a digest of the whole URL, which is unique.
+        colliding: :func:`colliding_stems` for this split. Where a stem is
+            shared, the lowest-sorting URL keeps it and the rest fall back to
+            the digest form, so a collision renames one recording rather than
+            both. Omitting it keys purely on the URL, which is only correct
+            for a split known to have no collisions.
     """
     stem = url.rsplit("/", 1)[-1].removesuffix(".mp3")
-    if how == "stem":
-        return stem
-    return f"{stem}_{hashlib.blake2b(url.encode(), digest_size=4).hexdigest()}"
+    digest = f"{stem}_{hashlib.blake2b(url.encode(), digest_size=4).hexdigest()}"
+    if how != "stem":
+        return digest
+    shared = (colliding or {}).get(stem)
+    if shared and url != shared[0]:
+        return digest
+    return stem
 
 
 def read_transcripts(path: Path) -> dict:
@@ -68,6 +120,21 @@ def read_segments(path: Path) -> Iterator[tuple]:
 
 
 logger = logging.getLogger(__name__)
+
+#: How far a span may end past its file before it is dropped. Spans and file
+#: lengths agree to the centisecond when the recording is whole.
+OVERRUN_TOLERANCE_S = 0.05
+
+
+def audio_seconds(path: str) -> tuple:
+    """``(path, seconds)`` from the header alone; 0.0 if it cannot be read."""
+    import soundfile as sf
+
+    try:
+        info = sf.info(path)
+    except Exception:  # noqa: BLE001
+        return path, 0.0
+    return path, info.frames / float(info.samplerate)
 
 
 def build_long_recording(task) -> int:
@@ -178,13 +245,13 @@ class MLSBuilder(OWSMBuilder):
                 split_dir = source_root / name / split
                 if not (split_dir / "segments.txt").is_file():
                     continue
+                colliding = colliding_stems(split_dir)
                 by_recording: dict = {}
                 for utt_id, url, start, end in read_segments(
                     split_dir / "segments.txt"
                 ):
-                    by_recording.setdefault(recording_key(url, how), []).append(
-                        (utt_id, start, end)
-                    )
+                    key = recording_key(url, how, colliding)
+                    by_recording.setdefault(key, []).append((utt_id, start, end))
                 out_dir = out_root / name / split
                 tasks = []
                 for key, rows in by_recording.items():
@@ -245,17 +312,23 @@ class MLSBuilder(OWSMBuilder):
             and (source_root / f"mls_{LANGUAGES[lang]}").is_dir()
         ]
 
-    def groups(self, split_dir: Path, lang: str, audio_dir: Path, how: str):
+    def groups(
+        self, split_dir: Path, lang: str, audio_dir: Path, how: str, colliding: dict
+    ):
         """Yield one recording's utterances at a time, in first-seen order.
 
         A recording whose long audio is missing is skipped whole: its spans
         cannot be cut, and emitting them against an absent file would move the
         failure to training time.
+
+        ``colliding`` comes from the caller rather than from here, so that the
+        spans and the long audio they are cut from cannot key through two
+        different sets.
         """
         transcripts = read_transcripts(split_dir / "transcripts.txt")
         by_recording: dict = {}
         for utt_id, url, start, end in read_segments(split_dir / "segments.txt"):
-            by_recording.setdefault(recording_key(url, how), []).append(
+            by_recording.setdefault(recording_key(url, how, colliding), []).append(
                 (utt_id, start, end)
             )
 
@@ -277,6 +350,23 @@ class MLSBuilder(OWSMBuilder):
                 for utt_id, start, end in segments
                 if utt_id in transcripts
             ]
+
+    def long_audio_seconds(
+        self, split_dir: Path, audio_dir: Path, how: str, colliding: dict
+    ) -> dict:
+        """``{path: seconds}`` for every long recording this split names.
+
+        Measured, not taken from ``segments.txt``: a recording that stops short
+        of the utterances described for it yields spans that cannot be read,
+        and a failed seek surfaces in a dataloader worker at training time
+        rather than here. One header read per recording, fanned out.
+        """
+        keys = {
+            recording_key(url, how, colliding)
+            for _utt, url, _start, _end in read_segments(split_dir / "segments.txt")
+        }
+        paths = sorted(str(audio_dir / f"{key}{LONG_AUDIO_SUFFIX}") for key in keys)
+        return dict(run_parallel(audio_seconds, paths))
 
     def iter_rows(
         self,
@@ -308,8 +398,13 @@ class MLSBuilder(OWSMBuilder):
             if not (split_dir / "segments.txt").is_file():
                 continue
             audio_dir = root / name / split
+            # Once per split, for both the duration map and the spans.
+            colliding = colliding_stems(split_dir)
+            seconds = self.long_audio_seconds(split_dir, audio_dir, how, colliding)
 
-            for key, path, utterances in self.groups(split_dir, lang, audio_dir, how):
+            for key, path, utterances in self.groups(
+                split_dir, lang, audio_dir, how, colliding
+            ):
                 if not utterances:
                     continue
                 if not path.is_file():
@@ -324,7 +419,23 @@ class MLSBuilder(OWSMBuilder):
                             + "\n"
                         )
                     continue
+                playable = seconds.get(str(path), 0.0)
                 for span in generate_long_utterances(utterances):
+                    if span.end_time > playable + OVERRUN_TOLERANCE_S:
+                        if failures is not None:
+                            failures.write(
+                                json.dumps(
+                                    {
+                                        "utt_id": span.utt_id,
+                                        "error": (
+                                            f"span ends at {span.end_time:.2f}s but "
+                                            f"{path} is {playable:.2f}s long"
+                                        ),
+                                    }
+                                )
+                                + "\n"
+                            )
+                        continue
                     yield {
                         "utt_id": span.utt_id,
                         "wav_path": span.wav_path,

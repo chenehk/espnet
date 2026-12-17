@@ -40,8 +40,11 @@ metrics:
 
   - metric:
       _target_: espnet3.systems.esp2_s2t.metrics.ter.TER
-      # Must match tokenizer.save_path / model_type in the training config.
-      bpemodel: ${recipe_dir}/data/bpe_50000/bpe.model
+      # Must match tokenizer.save_path / model_type in the training config,
+      # and cannot interpolate them: the metrics role does not see it. This is
+      # the owsm_v4_clean_* spelling; the owsm_v5_* configs still say
+      # bpe_50000/bpe and need this line changed with them.
+      bpemodel: ${recipe_dir}/data/bpe_unigram50000/unigram.model
       nlsyms: ${nlsyms}
       ref_cleaner:
       hyp_cleaner:

@@ -1,0 +1,58 @@
+defaults:
+  - owsm_v4_clean_base_dryrun_small
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_smoke_resume   (exp-010, THROWAWAY)
+##########################################################
+# ghx4's MaxTime is 48 h and an owsm_v4-clean run is weeks, so every size is a
+# chain of jobs that resume the one before. This proves the resume works on a
+# real GPU before the first long job is submitted, rather than at the first
+# walltime boundary two days in.
+#
+# Two jobs, the same four cheap corpora as the dry run:
+#
+#   python run.py --stages train --training_config conf/owsm_v4_clean_smoke_resume.yaml
+#   python run.py --stages train --training_config conf/owsm_v4_clean_smoke_resume_2.yaml
+#
+# The first stops at 30 optimizer steps; the second must start from 30 and
+# stop at 60. A run that starts again from 0 is the failure this catches.
+# Delete exp/dryrun/ and these two files once exp-010 reports.
+#
+# 80 micro-batches against accumulate_grad_batches 8 makes an epoch 10
+# optimizer steps, so 30 steps crosses two epoch boundaries. That is
+# deliberate and costs nothing: espnet3 forces
+# reload_dataloaders_every_n_epochs=1 and the workers are spawned, so the
+# boundary is where every worker re-imports the module stack at once, which
+# is what ran the dump-training stream out of host memory. Validation runs at
+# each boundary too, so the valid/loss checkpoints fire here rather than
+# first firing in production.
+
+exp_tag: owsm_v4_clean_smoke_resume
+exp_dir: ${recipe_dir}/exp/dryrun/${exp_tag}
+stats_dir: ${recipe_dir}/exp/dryrun/stats_smoke
+
+# The dry run trained its tokenizer before the three real configs moved to
+# bpe_unigram50000, so its artefacts are still under the old name. This is
+# what dry-stats (job 24787114) died of; nothing is wrong with the tokenizer.
+tokenizer:
+  save_path: ${data_dir}/bpe_50000
+  model_type: unigram
+
+num_device: 2
+
+trainer:
+  max_epochs: 4
+  max_steps: 30
+  limit_train_batches: 80
+  limit_val_batches: 4
+  log_every_n_steps: 5
+  callbacks:
+    - _target_: lightning.pytorch.callbacks.ModelCheckpoint
+      dirpath: ${exp_dir}
+      filename: periodic_step{step}
+      auto_insert_metric_name: false
+      every_n_train_steps: 10
+      save_top_k: 1
+      save_last: link
+      save_weights_only: false

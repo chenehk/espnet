@@ -19,10 +19,15 @@ builder:
   # spans out of the LibriVox originals, which upstream re-downloads into
   # <MLS>/mls_<language>/<split>/audio_long/<stem>.mp3. Downloading 203,626
   # recordings from archive.org is not reproducible here, so they are rebuilt
-  # from the audio MLS already ships: segments.txt tiles each recording
-  # contiguously -- 0 of 8.6M spans contains a gap -- so laying the utterances
-  # on a silent timeline at their own offsets reproduces the recording wherever
-  # a span can fall. Measured against MLS's own audio at correlation 1.00000.
+  # from the audio MLS already ships: the utterances are laid on a silent
+  # timeline at their own offsets, which reproduces the recording wherever a
+  # span can fall. Measured against MLS's own audio at correlation 1.00000.
+  #
+  # The gaps MLS leaves between utterances stay silent, and nearly none of
+  # them can land inside a span: an utterance is 10-20 s, so a gap is interior
+  # only if it and both its neighbours still fit the 30 s window, which is
+  # true of 36 of the corpus' 407,154 gaps. 1 of 8,652,860 spans across all
+  # eight languages and all three splits holds silence, 4.30 s in total.
   # prepare_source writes them, so the recipe needs no external script; they
   # are 16 kHz mono PCM_16 flac rather than mp3, which the read path handles
   # either way. Rebuilding English is 180k recordings, so set a real

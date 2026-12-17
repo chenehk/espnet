@@ -1,0 +1,71 @@
+defaults:
+  - owsm_v4_clean_base
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_base_dryrun   (exp-010, THROWAWAY)
+##########################################################
+# Exercises train_tokenizer and collect_stats on the nine non-YODAS corpora
+# while yodas2_cleaned is still being built, to find plumbing faults and to
+# measure throughput for the real run. Nothing it writes is used by a model:
+# delete exp/dryrun/ and this file once exp-010 reports.
+#
+# Everything is inherited from owsm_v4_clean_base; only what a dry run must
+# change is here.
+#
+#   . ./path.sh
+#   python run.py --stages train_tokenizer --training_config conf/owsm_v4_clean_base_dryrun.yaml
+#   python run.py --stages collect_stats   --training_config conf/owsm_v4_clean_base_dryrun.yaml
+
+exp_tag: owsm_v4_clean_base_dryrun
+
+# Off ${recipe_dir}/data on purpose: that directory still holds a bpe_50000
+# symlink into another user's checkout, and _has_tokenizer() would find its
+# bpe.model and skip training silently.
+data_dir: ${recipe_dir}/exp/dryrun/data
+stats_dir: ${recipe_dir}/exp/dryrun/stats
+exp_dir: ${recipe_dir}/exp/dryrun/${exp_tag}
+
+# The nine corpora that are built. yodas2_cleaned is dropped from all three
+# lists; OmegaConf replaces a list rather than merging it, so these stand in
+# for the mixture's own.
+dataset:
+  train:
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.aishell_1
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.ami
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.commonvoice
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.covost2
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.fleurs
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.librispeech
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.mls
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.vctk
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.voxpopuli
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+
+tokenizer:
+  save_path: ${data_dir}/bpe_unigram50000
+  train_file: ${data_dir}/train_tokenizer/train.txt
+  # The real run has both null, which hands SentencePiece every line of the
+  # mixture. Capped here so the dry run measures the gather rather than
+  # waiting on the trainer.
+  sample_size: 2000000
+  input_sentence_size: 2000000
+  text_builder:
+    entries:
+      - {corpus: aishell_1, split: train}
+      - {corpus: ami, split: train}
+      - {corpus: commonvoice, split: train}
+      - {corpus: covost2, split: train}
+      - {corpus: fleurs, split: train}
+      - {corpus: librispeech, split: train}
+      - {corpus: mls, split: train}
+      - {corpus: vctk, split: train}
+      - {corpus: voxpopuli, split: train}

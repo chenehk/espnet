@@ -1,0 +1,13 @@
+defaults:
+  - owsm_v4_clean_smoke_resume
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_smoke_resume_2   (exp-010, THROWAWAY)
+##########################################################
+# The second job of the pair. Same exp_dir, so `fit.ckpt_path: last` finds the
+# first job's last.ckpt; only the step budget moves.
+
+trainer:
+  max_epochs: 8
+  max_steps: 60

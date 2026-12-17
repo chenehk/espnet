@@ -1,0 +1,38 @@
+defaults:
+  - owsm_v4_clean_base_dryrun
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_base_dryrun_small   (exp-010, THROWAWAY)
+##########################################################
+# collect_stats over four cheap corpora (332,706 train rows) rather than the
+# nine (27.4 M), so the whole stage -- shard fan-out, shape concatenation,
+# feats_stats.npz, the 2-D token-shape rewrite -- runs to completion in about
+# an hour and yields a throughput number to size the real one with. The mel
+# statistics it writes are over the wrong mixture and must not be trained on.
+
+exp_tag: owsm_v4_clean_base_dryrun_small
+stats_dir: ${recipe_dir}/exp/dryrun/stats_small
+exp_dir: ${recipe_dir}/exp/dryrun/${exp_tag}
+
+collect_stats_batch_size: 32
+
+dataset:
+  train:
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.aishell_1
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.ami
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.librispeech
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.vctk
+      data_src_args: {split: train, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+  valid:
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.aishell_1
+      data_src_args: {split: dev, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.ami
+      data_src_args: {split: dev, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.librispeech
+      data_src_args: {split: dev, recipe_dir: "${recipe_dir}", cache: "${cache}"}
+    - data_src: egs3.owsm_v4.esp2_s2t.dataset.sub_datasets.vctk
+      data_src_args: {split: dev, recipe_dir: "${recipe_dir}", cache: "${cache}"}

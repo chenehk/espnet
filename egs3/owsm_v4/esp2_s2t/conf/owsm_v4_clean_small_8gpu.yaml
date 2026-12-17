@@ -1,0 +1,73 @@
+defaults:
+  - owsm_v4_clean_small
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_small_8gpu
+##########################################################
+# CONTINGENCY, not the launch. owsm_v4-clean trains at two GPUs on one node
+# -- the shipped owsm_v4_clean_small.yaml, unmodified -- because a two-GPU job
+# schedules where an eight-GPU one queues. This file is here for escalating
+# the run if its wall clock becomes the binding problem, which is a real
+# prospect for medium.
+#
+# The same run as owsm_v4_clean_small on eight GH200 instead of two: two
+# DeltaAI ghx4 nodes, four ranks each. Nothing about the model, the data, the
+# schedule or the vocabulary changes, and `exp_tag` is deliberately left
+# alone so this shares the one exp_dir, the one last.ckpt and the one wandb
+# run with its two-GPU sibling -- which is what makes `fit.ckpt_path: last`
+# safe across a change of allocation shape mid-chain. Pick it with the
+# launcher's own `TRAINING_CONFIG` override rather than a new stream:
+#
+#   TRAINING_CONFIG=conf/owsm_v4_clean_small_8gpu.yaml \
+#     sbatch --nodes=2 --gpus-per-node=4 --ntasks-per-node=4 \
+#            --cpus-per-task=72 --mem=0 \
+#            --job-name=owsm_small submit_train.sbatch clean_small
+#
+# Global batch stays 320 and optimizer steps per epoch stay 10,000: per-rank
+# batch_size is untouched at 20, accumulation drops from 8 to 2 as the rank
+# count rises from 2 to 8, and limit_train_batches -- which counts MICRO
+# batches per rank -- drops with it. See the table in owsm_v4_clean_base.yaml.
+#
+# THE SBATCH FLAGS ARE NOT OPTIONAL AND NOT INHERITED. The launcher's own
+# #SBATCH header is a two-GPU single-node one, and those directives are
+# parsed before the script runs, so only the command line can override them.
+# Its successor resubmission passes --begin, --job-name and the stream and
+# nothing else, so link 2 of a chain started this way reverts to two GPUs on
+# one node while keeping this exp_dir. Confirm the launcher re-emits its own
+# resource flags before starting an eight-GPU chain.
+#
+# --mem=0 is "all of the node", which is the right ask when taking all four
+# GPUs and does not hardcode a number that breaks on a heterogeneous fleet.
+# A figure above what a node physically holds does not fail, it pends
+# forever. --cpus-per-task is 288 physical cores / 4 ranks, and must be given
+# to srun as well as sbatch: Slurm >= 22.05 stopped propagating it, and a
+# rank that inherits one CPU starves its dataloaders. (Node figures are the
+# DeltaAI session's reading of `scontrol show node gh062`: RealMemory 485760
+# MB, CPUTot 288, 4x gh200_120gb. Not verifiable from Delta.)
+num_device: 4
+num_nodes: 2
+
+trainer:
+  accumulate_grad_batches: 2
+  limit_train_batches: 20000
+
+# Six, not the eight the two-GPU row uses, and the reason is host memory
+# rather than throughput. espnet3 forces reload_dataloaders_every_n_epochs=1,
+# and the workers are spawned, so at every epoch boundary every worker on the
+# node re-imports the module stack at once. What that has to fit in is the
+# node's RAM divided by the processes respawning on it:
+#
+#   dump-training, 2 ranks of 4:  220 GiB / (2 x (8+4)) = 9.2 GiB/proc  -- OOM'd
+#   here at 8 workers, --mem=0:   474 GiB / (4 x (8+4)) = 9.9 GiB/proc
+#   here at 6 workers, --mem=0:   474 GiB / (4 x (6+4)) = 11.9 GiB/proc
+#
+# Taking the whole node nearly cancels the extra ranks, but 9.9 is not a
+# comfortable margin over a 9.2 that failed, and no true peak exists to size
+# against: sacct recorded MaxRSS for the batch step only, not for the step
+# that died. Six buys the margin. It costs dataloader throughput, which
+# @tbl-exp-010-dataloader says is already short at eight -- but an OOM at an
+# epoch boundary two days into a 48 h link costs the whole link.
+dataloader:
+  train:
+    num_workers: 6

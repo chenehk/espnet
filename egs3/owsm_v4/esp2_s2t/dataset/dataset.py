@@ -80,13 +80,25 @@ class OWSMDataset(BaseDataset):
     reindexing, so ``__len__`` cannot drift from the shape files that
     ``collect_stats`` keys by position in the combined dataset.
 
+    ``stride`` is the one exception, and the reason it exists is validation.
+    The nine dev splits are over a million utterances, which costs about a
+    tenth of a training epoch on every epoch of seventy. Lightning's
+    ``limit_val_batches`` cannot be used instead: the valid loader does not
+    shuffle, so a prefix of the concatenated dev sets is one corpus and a
+    bit, and ``valid/loss`` is what selects the checkpoints that get
+    averaged. Striding each corpus by the same factor shrinks every dev set
+    in proportion, so the mixture a validation epoch sees is the one the full
+    dev set would have shown. It is deterministic, so two runs validate on
+    the same utterances. Leave it at 1 for anything keyed by position.
+
     Args:
         split: A name listed in ``SPLITS``.
         recipe_dir: Recipe root, used to resolve a relative cache dir.
         cache: The recipe's ``cache`` block, giving ``cache_dir``.
+        stride: Keep every ``stride``-th row; 1, the default, keeps all.
 
     Raises:
-        ValueError: If ``split`` is unknown.
+        ValueError: If ``split`` is unknown or ``stride`` is below 1.
         FileNotFoundError: If the split has not been built.
     """
 
@@ -115,6 +127,7 @@ class OWSMDataset(BaseDataset):
         split: str,
         recipe_dir: str | Path | None = None,
         cache: dict | None = None,
+        stride: int = 1,
     ) -> None:
         """Open one built split of this corpus's cache.
 
@@ -122,8 +135,16 @@ class OWSMDataset(BaseDataset):
             split: Split name; must be one of the corpus's configured splits.
             recipe_dir: Recipe root. Defaults to the package's own directory.
             cache: The recipe's `cache` block, naming where the cache lives.
+            stride: Keep every ``stride``-th row, from the first. The default,
+                1, keeps all of them.
+
+        Raises:
+            ValueError: If ``split`` is unknown or ``stride`` is below 1.
         """
         self.split = str(split)
+        self.stride = int(stride)
+        if self.stride < 1:
+            raise ValueError(f"stride must be at least 1, got {stride}")
         if self.split not in self.SPLITS:
             raise ValueError(
                 f"Unknown split '{self.split}'. Expected one of: "
@@ -144,8 +165,8 @@ class OWSMDataset(BaseDataset):
         self._rows = load_from_disk(str(split_dir))
 
     def __len__(self) -> int:
-        """Return the number of cached utterances; the cache is the order."""
-        return len(self._rows)
+        """Return the number of utterances this view exposes."""
+        return -(-len(self._rows) // self.stride)
 
     def channel_for(self, row: dict) -> int | None:
         """Return which channel of a multi-channel file this row is.
@@ -159,7 +180,7 @@ class OWSMDataset(BaseDataset):
 
     def __getitem__(self, idx: int) -> dict[str, Any]:
         """Return one sample, composing the lang/task prefix and reading audio."""
-        row = self._rows[int(idx)]
+        row = self._rows[int(idx) * self.stride]
         # The prefix is composed here rather than stored, so the ISO 639-3
         # spelling can change without rebuilding the cache.
         prefix = lang_token(row["lang"]) + task_token(
@@ -217,6 +238,12 @@ class PromptFromTags:
         }
 
 
+#: The cache columns :func:`iter_text` needs, and how many rows it reads at a
+#: time.
+_TEXT_COLUMNS = ["lang", "task", "tgt_lang", "text"]
+_TEXT_BATCH_SIZE = 5000
+
+
 def iter_text(recipe_dir, cache: dict | None, entries: list) -> Iterator[str]:
     """Yield the text stream of every row of every ``(corpus, split)`` entry.
 
@@ -239,8 +266,14 @@ def iter_text(recipe_dir, cache: dict | None, entries: list) -> Iterator[str]:
                 f"{corpus} split '{split}' is not built: {split_dir}. "
                 "Run the create_dataset stage first."
             )
-        rows = load_from_disk(str(split_dir))
-        for row in rows:
-            target = row["tgt_lang"] or None
-            prefix = lang_token(row["lang"]) + task_token(row["task"], target)
-            yield prefix + row["text"]
+        # Four of the ten columns, in batches. Reading a row at a time
+        # materialises wav_path, the timestamps and the two auxiliary text
+        # streams as well, which over the mixture's 53 M rows is the
+        # difference between a gather of tens of minutes and one of days:
+        # measured at 377 rows/s against 45,650 on CommonVoice.
+        rows = load_from_disk(str(split_dir)).select_columns(_TEXT_COLUMNS)
+        for batch in rows.iter(batch_size=_TEXT_BATCH_SIZE):
+            for lang, task, target, text in zip(
+                batch["lang"], batch["task"], batch["tgt_lang"], batch["text"]
+            ):
+                yield lang_token(lang) + task_token(task, target or None) + text

@@ -8,7 +8,10 @@ model:
   model:
     _target_: espnet2.bin.s2t_inference.Speech2Text
     s2t_train_config: ${exp_dir}/config.yaml
-    s2t_model_file: ${exp_dir}/valid.acc.ave.pth
+    # Named after best_model_criterion, which every owsm_v4_clean_* config
+    # sets to valid/loss. valid.acc.ave.pth is never written and the decode
+    # stage would not find it.
+    s2t_model_file: ${exp_dir}/valid.loss.ave.pth
     beam_size: 5
     ctc_weight: 0.0
     maxlenratio: 0.0

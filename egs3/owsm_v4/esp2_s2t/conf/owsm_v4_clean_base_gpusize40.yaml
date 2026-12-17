@@ -1,0 +1,62 @@
+defaults:
+  - owsm_v4_clean_base_dryrun
+  - _self_
+
+##########################################################
+#   owsm_v4_clean_base_gpusize40   (exp-010, THROWAWAY)
+##########################################################
+# 400 micro-batches at 40 per rank on four A100-40GB, to answer three
+# questions the configured run depends on and that no log here answers yet:
+# whether 40 per rank fits in 40 GB, what a micro-batch costs on an A100
+# rather than on exp-004's GH200, and whether the dataloader -- which reads
+# spans out of source audio rather than a dump -- can keep the GPUs fed.
+# Read iter_time against train_time in the log: iter_time is the wait.
+#
+# The tokenizer and the mel statistics are the dry run's, so the loss is
+# meaningless and only the timings and the memory mean anything. The
+# statistics are the smoke run's four corpora rather than the dry run's nine,
+# because stats_small was never produced: dry-stats died looking for the
+# tokenizer under the name the configs moved to after it was trained.
+
+exp_tag: owsm_v4_clean_base_gpusize40
+exp_dir: ${recipe_dir}/exp/dryrun/${exp_tag}
+stats_dir: ${recipe_dir}/exp/dryrun/stats_smoke
+# The dry run trained its tokenizer before the three real configs moved to
+# bpe_unigram50000, so its artefacts are still under the old name.
+tokenizer:
+  save_path: ${data_dir}/bpe_50000
+  model_type: unigram
+
+# flash_attn is importable on DeltaAI (2.8.3.post1, aarch64) and is not
+# installed here, where ESPnet falls back silently. Saying so rather than
+# inheriting `true` and getting the fallback keeps this honest about what ran:
+# the memory this measures is therefore an OVERESTIMATE of the DeltaAI run's,
+# so sizing from it errs towards asking for too much.
+model:
+  encoder_conf:
+    use_flash_attn: false
+  decoder_conf:
+    use_flash_attn: false
+
+
+num_device: 4
+
+dataloader:
+  train:
+    batch_size: 40
+    num_workers: 16
+  valid:
+    batch_size: 40
+    num_workers: 4
+
+trainer:
+  max_epochs: 1
+  limit_train_batches: 400
+  limit_val_batches: 20
+  accumulate_grad_batches: 1
+  log_every_n_steps: 50
+
+# Nothing to resume from, and "last" on an empty exp dir is a needless way to
+# fail a one-shot run.
+fit:
+  ckpt_path: null

@@ -19,6 +19,15 @@ The published files are re-sharded to about a gigabyte each, so one of them
 covers several audio shards and an audio shard can straddle two of them. Audio
 is therefore fetched and marked done per *audio* shard, named by ``wav_path``,
 after a pass over the whole language's metadata -- never per published file.
+
+Whoever *ran* the cleaning has the same audio already, in a different shape.
+``yodas3.sh`` stage 4 writes ``rows/<lang>/<shard>.jsonl.gz`` beside
+``audio/<lang>/<shard>/<wav_id>.opus``: one file per *recording*, holding that
+recording's kept spans concatenated, with each row carrying an absolute
+``wav_path`` and offsets into that file. Those rows are already what the cache
+wants, so there is nothing to download and nothing to cut. That is the *local
+build* mode, chosen from the source root's own shape; everything downstream is
+shared, and the published-metadata path an outside consumer takes is untouched.
 """
 
 from __future__ import annotations
@@ -31,6 +40,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from itertools import chain
 from pathlib import Path
 from typing import Iterable, Iterator
 
@@ -263,9 +273,23 @@ class YODASCleanedBuilder(OWSMBuilder):
         """Where the published JSONL lives under the source root."""
         return source_root / self.ROWS_DIR if self.ROWS_DIR else source_root
 
+    @staticmethod
+    def is_local_build(candidate: Path) -> bool:
+        """Whether ``candidate`` is the cleaning's own pass-2 output tree.
+
+        ``rows/`` is what tells it apart: a downloaded source root has the
+        published metadata under its ``rows_dir`` (``data/``) and an ``audio/``
+        tree ``prepare_source`` wrote, but never a ``rows/``.
+        """
+        return (candidate / "rows").is_dir() and (candidate / "audio").is_dir()
+
     def is_valid_source_root(self, candidate: Path) -> bool:
-        """Expect the published metadata; the audio is checked per shard."""
-        return self.rows_root(candidate).is_dir()
+        """Accept either mode: a local pass-2 build, or published metadata.
+
+        In the download mode the audio is checked per shard instead, because
+        at this point none of it has been fetched yet.
+        """
+        return self.is_local_build(candidate) or self.rows_root(candidate).is_dir()
 
     def iter_rows_files(self, source_root: Path, languages=None):
         """``(lang, rows_file)`` for every published file, sorted."""
@@ -312,6 +336,13 @@ class YODASCleanedBuilder(OWSMBuilder):
 
         options = self.corpus_options(corpora)
         dest = self.source_destination(corpora)
+        if self.is_local_build(dest):
+            logger.info(
+                "%s: %s is a pass-2 build, so its audio and rows already exist",
+                self.CORPUS,
+                dest,
+            )
+            return
         languages = options.get("languages")
         audio_root = options.get("audio_root") or os.environ.get(
             f"{self.SOURCE.upper()}_AUDIO"
@@ -384,6 +415,82 @@ class YODASCleanedBuilder(OWSMBuilder):
             for line in stream:
                 yield json.loads(line)
 
+    def cache_row(self, row: dict, wav_path: str, start: float, end: float) -> dict:
+        """One row of the shared OWSM cache schema, from a cleaned-YODAS row."""
+        return {
+            "utt_id": row["utt_id"],
+            "wav_path": wav_path,
+            "start_time": start,
+            "end_time": end,
+            "lang": row["lang"].strip("<>"),
+            "task": self.TASK,
+            "tgt_lang": "",
+            "text": row["text_with_time"],
+            "text_prev": row["prev_text"],
+            "text_ctc": row["asr_text"],
+        }
+
+    def local_shards(self, source_root: Path, languages=None):
+        """``(lang, shard, rows_file)`` for every shard pass 2 wrote, sorted."""
+        wanted = {str(x) for x in languages} if languages else None
+        for rows_file in sorted((source_root / "rows").glob("*/*.jsonl.gz")):
+            lang = rows_file.parent.name
+            if wanted is None or lang in wanted:
+                yield lang, rows_file.name.removesuffix(".jsonl.gz"), rows_file
+
+    def iter_local_rows(
+        self,
+        source_root: Path,
+        failures: Iterable | None = None,
+        languages: list[str] | None = None,
+        limit: int | None = None,
+    ) -> Iterator[dict]:
+        """Yield cache rows from a pass-2 build, shard by shard in sorted order.
+
+        The span is the row's own: pass 2 concatenated a recording's kept spans
+        into one file and wrote each utterance's offsets into *that* file, so
+        unlike the download mode the times are taken verbatim rather than
+        rebased. A shard whose audio has no ``DONE``, or whose first recording
+        is missing or not at ``expected_fs``, is skipped and recorded in
+        ``failures``.
+        """
+        import soundfile as sf
+
+        count = 0
+        for lang, shard, rows_file in self.local_shards(source_root, languages):
+            rows = self.read_rows(rows_file)
+            first = next(rows, None)
+            error = None
+            if not (source_root / "audio" / lang / shard / "DONE").exists():
+                error = "pass 2 has not finished this shard"
+            elif first is not None:
+                audio = Path(first["wav_path"])
+                if not audio.is_file():
+                    error = f"{audio} is missing"
+                else:
+                    rate = sf.info(str(audio)).samplerate
+                    if rate != self.EXPECTED_FS:
+                        error = f"{audio} is at {rate} Hz, expected {self.EXPECTED_FS}"
+            if error is not None:
+                if failures is not None:
+                    failures.write(
+                        json.dumps({"shard": f"{lang}/{shard}", "error": error}) + "\n"
+                    )
+                continue
+            if first is None:
+                continue
+
+            for row in chain([first], rows):
+                yield self.cache_row(
+                    row,
+                    row["wav_path"],
+                    float(row["start_time"]),
+                    float(row["end_time"]),
+                )
+                count += 1
+                if limit is not None and count >= limit:
+                    return
+
     def iter_rows(
         self,
         source_root: Path,
@@ -397,9 +504,14 @@ class YODASCleanedBuilder(OWSMBuilder):
 
         The published ``wav_path`` is a ``<source>://`` reference, not a file;
         it is resolved here against the audio ``prepare_source`` wrote, so the
-        metadata stays portable between machines.
+        metadata stays portable between machines. A local pass-2 build names
+        real files and keeps its own offsets, and is read by
+        :meth:`iter_local_rows` instead.
         """
         source_root = source_root.resolve()
+        if self.is_local_build(source_root):
+            yield from self.iter_local_rows(source_root, failures, languages, limit)
+            return
         count = 0
         done: dict[tuple[str, str], bool] = {}
         for _, rows_file in self.iter_rows_files(source_root, languages):
@@ -421,20 +533,14 @@ class YODASCleanedBuilder(OWSMBuilder):
                         )
                 if not done[key]:
                     continue
-                yield {
-                    "utt_id": row["utt_id"],
-                    # The file is the span, so the offsets are not the
-                    # metadata's: they are 0 and the span's own length.
-                    "wav_path": str(audio_dir / f"{row['utt_id']}.opus"),
-                    "start_time": 0.0,
-                    "end_time": float(row["end_time"]) - float(row["start_time"]),
-                    "lang": row["lang"].strip("<>"),
-                    "task": self.TASK,
-                    "tgt_lang": "",
-                    "text": row["text_with_time"],
-                    "text_prev": row["prev_text"],
-                    "text_ctc": row["asr_text"],
-                }
+                # The file is the span, so the offsets are not the metadata's:
+                # they are 0 and the span's own length.
+                yield self.cache_row(
+                    row,
+                    str(audio_dir / f"{row['utt_id']}.opus"),
+                    0.0,
+                    float(row["end_time"]) - float(row["start_time"]),
+                )
                 count += 1
                 if limit is not None and count >= limit:
                     return
