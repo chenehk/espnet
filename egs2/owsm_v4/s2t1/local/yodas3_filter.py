@@ -13,7 +13,9 @@ The same two filters as filter_lid.py and filter_score.py for YODAS2:
             confidence at or above the language's 10% quantile
 
 The speech predictions are OWSM v4 102M's from pass 1, or with --speech_lid
-frontia those of Frontia LID in lid_frontia.jsonl.gz beside them. By default
+frontia those of Frontia LID in lid_frontia.jsonl.gz beside them. With
+--speech_lid or1 the speech check passes when the label is the top-1 of either
+of the two, whatever --speech_topk. By default
 the quantile is over the segments that pass LID; with --threshold_topk K it is
 over the segments of the utterances whose label is in the speech top K
 instead, so that admitting a wider top k does not also loosen the threshold.
@@ -52,7 +54,7 @@ def get_parser():
     parser.add_argument("--min_speech_recall", type=float, default=0.5)
     parser.add_argument(
         "--speech_lid",
-        choices=("owsm", "frontia"),
+        choices=("owsm", "frontia", "or1"),
         default="owsm",
         help="frontia reads lid_frontia.jsonl.gz, written by a separate scoring pass",
     )
@@ -82,7 +84,7 @@ def lid_rows(shard_dir, ok, speech_lid):
     """``(utt_id, text passes, rank of the label in the speech top)`` for each
     utterance of a shard; the rank is NOT_IN_TOP when the label is absent."""
     speech = None
-    if speech_lid == "frontia":
+    if speech_lid in ("frontia", "or1"):
         if not (shard_dir / "FRONTIA_DONE").exists():
             raise RuntimeError(f"{shard_dir} has no Frontia scores")
         speech = {r["utt_id"]: r["top"] for r in read_jsonl(shard_dir / "lid_frontia.jsonl.gz")}
@@ -90,11 +92,13 @@ def lid_rows(shard_dir, ok, speech_lid):
         text = to_iso3(row["text_pred"])
         prev = row["prev_text_pred"]
         prev = text if prev == "<na>" else to_iso3(prev)
-        if speech is None:
-            top = row.get("speech_top", [row["speech_pred"]])
+        owsm_top = row.get("speech_top", [row["speech_pred"]])
+        if speech_lid == "or1":
+            top1 = [t[0] for t in (owsm_top, speech.get(row["utt_id"], [])) if t]
+            rank = 0 if any(to_iso3(p) in ok for p in top1) else NOT_IN_TOP
         else:
-            top = speech.get(row["utt_id"], [])
-        rank = next((i for i, p in enumerate(top) if to_iso3(p) in ok), NOT_IN_TOP)
+            top = owsm_top if speech is None else speech.get(row["utt_id"], [])
+            rank = next((i for i, p in enumerate(top) if to_iso3(p) in ok), NOT_IN_TOP)
         yield row["utt_id"], text in ok and prev in ok, rank
 
 
