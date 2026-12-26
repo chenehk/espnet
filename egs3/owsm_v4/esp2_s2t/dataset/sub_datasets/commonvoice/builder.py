@@ -15,6 +15,8 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
+import re
 from pathlib import Path
 from typing import Iterable, Iterator
 
@@ -53,11 +55,32 @@ def preprocess_text(text: str) -> str:
     return " ".join(text.split())
 
 
+#: A whole field in CSV quoting: wrapped in quotes, inner quotes doubled.
+_QUOTED_FIELD = re.compile(r'^"((?:[^"]|"")*)"$')
+
+
+def unquote_field(value: str | None) -> str | None:
+    """Undo CSV quoting on a well-formed quoted field; leave anything else as is."""
+    if value is None:
+        return None
+    match = _QUOTED_FIELD.match(value)
+    return match.group(1).replace('""', '"') if match else value
+
+
 def read_tsv(path: Path) -> Iterator[dict]:
-    """Yield the rows of one CommonVoice tsv."""
+    """Yield the rows of one CommonVoice tsv, one row per line.
+
+    The releases mix two conventions: some languages CSV-quote sentences that
+    contain quotes (ha: a sentence wrapped in quotes, inner ones doubled), others write the
+    quotes raw (ta: an opening ``"`` with no closing one). The default csv
+    reader parses the first and, on the second, swallows every following line
+    into one field until the next quote: 237,170 of 13.0's 12.86 M validated
+    lines. So split on tabs only and unquote just the well-formed fields.
+    """
     csv.field_size_limit(FIELD_SIZE_LIMIT)
     with path.open(encoding="utf-8") as stream:
-        yield from csv.DictReader(stream, delimiter="\t")
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            yield {key: unquote_field(value) for key, value in row.items()}
 
 
 def _probe_chunk(task):
@@ -86,6 +109,30 @@ def _probe_chunk(task):
 
 logger = logging.getLogger(__name__)
 
+#: Earlier cache splits whose measured durations a rebuild may reuse,
+#: ``os.pathsep``-separated; a clip not found there is probed as usual.
+REUSE_DURATIONS_ENV = "COMMONVOICE_REUSE_DURATIONS"
+_KNOWN_DURATIONS: dict[str, float] | None = None
+
+
+def known_durations() -> dict[str, float]:
+    """Map ``wav_path`` to ``end_time`` from the splits named in the env var."""
+    global _KNOWN_DURATIONS
+    if _KNOWN_DURATIONS is None:
+        _KNOWN_DURATIONS = {}
+        for directory in filter(None, os.environ.get(REUSE_DURATIONS_ENV, "").split(os.pathsep)):
+            from datasets import load_from_disk
+
+            table = load_from_disk(directory).data.table
+            paths = table.column("wav_path").to_pylist()
+            starts = table.column("start_time").to_pylist()
+            ends = table.column("end_time").to_pylist()
+            for path, start, end in zip(paths, starts, ends):
+                if start == 0.0:
+                    _KNOWN_DURATIONS[path] = end
+            logger.info("reusing %d durations from %s", len(_KNOWN_DURATIONS), directory)
+    return _KNOWN_DURATIONS
+
 HF_DATASET = str(_CONFIG["builder"]["hf_dataset"])
 RELEASE = str(_CONFIG["builder"]["release"])
 
@@ -94,6 +141,10 @@ class CommonVoiceBuilder(OWSMBuilder):
     """Build CommonVoice split caches from the per-language tsv files."""
 
     CORPUS = "commonvoice"
+
+    #: ``end_time`` is the duration read from the clip itself, so the span
+    #: check would only repeat that header read, eleven million times.
+    CHECK_SPANS = False
 
     def corpus_root(self, candidate: Path) -> Path:
         """Return the directory holding ``<lang>/validated.tsv``.
@@ -269,18 +320,21 @@ class CommonVoiceBuilder(OWSMBuilder):
             return
 
         if check_header:
-            paths = [path for _name, _text, path, _iso in batch]
+            known = known_durations()
+            measured = {}
+            todo = []
+            for index, (_name, _text, path, _iso) in enumerate(batch):
+                if str(path) in known:
+                    measured[index] = (known[str(path)], None)
+                else:
+                    todo.append((index, path))
             tasks = [
-                (start, paths[start : start + CHUNK_SIZE], self.EXPECTED_FS)
-                for start in range(0, len(paths), CHUNK_SIZE)
+                (start, [path for _i, path in todo[start : start + CHUNK_SIZE]], self.EXPECTED_FS)
+                for start in range(0, len(todo), CHUNK_SIZE)
             ]
-            measured = {
-                index: (duration, error)
-                for chunk in run_parallel(
-                    _probe_chunk, tasks, default_workers=n_workers
-                )
-                for index, duration, error in chunk
-            }
+            for chunk in run_parallel(_probe_chunk, tasks, default_workers=n_workers):
+                for position, duration, error in chunk:
+                    measured[todo[position][0]] = (duration, error)
         else:
             measured = {index: (0.0, None) for index in range(len(batch))}
 

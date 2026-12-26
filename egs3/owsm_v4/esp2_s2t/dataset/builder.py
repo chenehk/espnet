@@ -26,6 +26,9 @@ from espnet3.components.data.dataset_builder import DatasetBuilder
 #: disk by 0.064 s.
 SHORT_READ_TOLERANCE = 0.1
 
+#: Cache columns that hold transcript text.
+TEXT_FIELDS = ("text", "text_prev", "text_ctc")
+
 
 class AudioLengths:
     """File lengths by path, read from headers once per file.
@@ -272,6 +275,20 @@ class OWSMBuilder(DatasetBuilder):
                         source_root, split, failures=failures, **row_options
                     ):
                         row = check_cache_row(row)
+                        # A tab inside a text field is a manifest line folded
+                        # into the previous row by a mis-quoted parse.
+                        folded = [k for k in TEXT_FIELDS if "\t" in (row[k] or "")]
+                        if folded:
+                            failures.write(
+                                json.dumps(
+                                    {
+                                        "utt_id": row["utt_id"],
+                                        "error": f"tab inside {', '.join(folded)}",
+                                    }
+                                )
+                                + "\n"
+                            )
+                            continue
                         if self.CHECK_SPANS:
                             error = lengths.span_error(
                                 row["wav_path"], row["start_time"], row["end_time"]

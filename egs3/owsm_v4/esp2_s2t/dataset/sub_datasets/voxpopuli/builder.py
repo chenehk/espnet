@@ -72,10 +72,15 @@ def read_asr_rows(path: Path) -> Iterator[dict]:
 
 
 def read_s2s_rows(path: Path) -> Iterator[dict]:
-    """Yield the reference translations of one target language."""
+    """Yield the reference translations of one target language.
+
+    QUOTE_NONE: the quotes in these files are text. With default quoting an
+    unbalanced one folds the following lines into one field (601 of
+    s2s_en_ref's 26,942 lines, one 148,981-character "translation").
+    """
     csv.field_size_limit(FIELD_SIZE_LIMIT)
     with gzip.open(path, "rt") as stream:
-        yield from csv.DictReader(stream, delimiter="\t")
+        yield from csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
 
 
 def annotation_text(row: dict) -> str:
